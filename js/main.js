@@ -15,6 +15,7 @@ await Promise.race([document.fonts.load('400 48px Jost').catch(() => {}), new Pr
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+renderer.shadowMap.enabled = true;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#020202'); scene.fog = new THREE.Fog('#020202', 7, 62);
 const camera = new THREE.PerspectiveCamera(58, 1, .05, 80);
 const world = createWorld(scene), child = createChild(), audio = createAudio();
@@ -68,15 +69,14 @@ function showPlanet() {
 // --- nivelul de alergare ---
 let runner = null, lives = -1;
 const wins = new Set(); try { JSON.parse(localStorage.getItem('spectral-wins') || '[]').forEach(w => wins.add(w)); } catch { /* fără salvare */ }
+function prepareRun() {
+  runner = createRunner({ renderer, light: touch, audio, calm, onCinematic: on => document.body.classList.toggle('film', on), onCaption: caption, onEnd: endRun, onHud(h) {
+    $('track').firstElementChild.style.transform = `scaleX(${h.progress})`;
+    if (h.lives !== lives) { lives = h.lives; $('lives').setAttribute('aria-label', `${lives} vieți`); [...$('lives').children].forEach((el, i) => el.classList.toggle('lost', i >= lives)); $('track').setAttribute('aria-valuenow', Math.round(h.progress * 100)); }
+  } });
+  resize(); runner.reset(); runner.warm(); audio.run(null);
+}
 function startRun() {
-  if (!runner) {
-    renderer.shadowMap.enabled = true;
-    runner = createRunner({ renderer, audio, calm, onCinematic: on => document.body.classList.toggle('film', on), onCaption: caption, onEnd: endRun, onHud(h) {
-      $('track').firstElementChild.style.transform = `scaleX(${h.progress})`;
-      if (h.lives !== lives) { lives = h.lives; $('lives').setAttribute('aria-label', `${lives} vieți`); [...$('lives').children].forEach((el, i) => el.classList.toggle('lost', i >= lives)); $('track').setAttribute('aria-valuenow', Math.round(h.progress * 100)); }
-    } });
-    resize();
-  }
   document.activeElement?.blur(); runner.reset(); setState('run'); $('flash').style.opacity = 1;
   caption(touch ? 'Glisează stânga sau dreapta ca să te ferești. Glisează în sus ca să sari.' : 'Săgețile stânga și dreapta te feresc. Săgeata sus sau spațiu te fac să sari.', 5);
 }
@@ -91,14 +91,14 @@ function endRun(r) {
 function pauseRun() { if (game.state === 'run') { showResult('Pauză', 'Planeta te așteaptă.', 'Continuă'); setState('pause'); audio.run(null); } }
 function again() { if (game.state === 'pause') { document.activeElement?.blur(); setState('run'); } else if (game.state === 'result') startRun(); }
 const RUN_KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump' };
-let swipe = null; // un gest = o mișcare; degetul poate continua fără să fie ridicat
+let swipe = null; // o atingere = o singură mișcare, oricât de lung e gestul; pentru următoarea ridici degetul
 addEventListener('pointerdown', e => { if (game.state === 'run' && e.target.tagName !== 'BUTTON') swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, used: false }; });
 addEventListener('pointermove', e => {
-  if (!swipe || e.pointerId !== swipe.id || game.state !== 'run') return;
+  if (!swipe || swipe.used || e.pointerId !== swipe.id || game.state !== 'run') return;
   const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
   if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return;
   if (Math.abs(dx) > Math.abs(dy)) runner.input(dx > 0 ? 'right' : 'left'); else if (dy < 0) runner.input('jump');
-  swipe = { id: swipe.id, x: e.clientX, y: e.clientY, used: true };
+  swipe.used = true;
 });
 addEventListener('pointerup', e => { if (swipe && e.pointerId === swipe.id) { if (!swipe.used && game.state === 'run') runner.input('jump'); swipe = null; } });
 addEventListener('pointercancel', () => { swipe = null; });
@@ -201,13 +201,15 @@ function step(dt) {
   world.update(dt, time, calm);
 }
 
-let quality = 1.6;
+let quality = touch ? 1.4 : 1.6;
 function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, quality)); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < .8 ? 70 : 58; camera.updateProjectionMatrix();
   runner?.resize(innerWidth, innerHeight, innerHeight * renderer.getPixelRatio());
 }
 addEventListener('resize', resize); resize();
+// Pregătim nivelul din timp, cât se vede „Se încarcă…”, ca să nu sacadeze la intrare.
+prepareRun();
 
 const inRun = () => ['run', 'result', 'pause'].includes(game.state);
 const draw = () => (inRun() ? runner.render(quality) : renderer.render(scene, camera));
