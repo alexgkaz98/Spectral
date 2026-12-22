@@ -1,1 +1,18 @@
 # Spectral
+
+Un joc în browser: un copil merge pe un coridor întunecat, iar în spatele fiecărei uși se află o planetă.
+
+- **Etapa 1 (acum):** coridorul, cele 4 uși și muzica.
+- **Etapa 2:** nivelul de alergare de pe Marte.
+- **Etapa 3:** Saturn, Uranus și Neptun.
+
+## Fișiere
+
+- `index.html` și `style.css`: pagina, butoanele și ecranele
+- `js/main.js`: regulile jocului (mers, cameră, uși)
+- `js/world.js`: coridorul și ușile
+- `js/child.js`: copilul
+- `js/planets.js`: planetele, culorile și desenele lor
+- `js/audio.js`: muzica și sunetele, generate din cod
+
+Nu are nevoie de instalare sau build. Pentru test local: `npx serve`.

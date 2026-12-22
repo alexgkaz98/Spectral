@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Spectral</title>
+<meta name="claude:search" content="Spectral, a 3D browser game in Romanian. A child with a flashlight walks down a dark hospital-like corridor with four doors glowing in planet colours: Mars, Saturn, Uranus and Neptune. Near a door the camera turns to it and the planet's name appears.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Un coridor întunecat. Patru uși. Patru planete.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{"imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<canvas id="game" aria-label="Coridorul din Spectral"></canvas>
+<div id="vignette"></div>
+
+<section id="title" class="screen">
+  <h1>Spectral</h1>
+  <p>Patru uși. În spatele fiecăreia, o altă lume.</p>
+  <button id="start" class="main" disabled>Se încarcă…</button>
+  <p class="hint keys">Mergi cu săgețile sau cu W și S. Intri cu Enter.</p>
+  <p class="hint touch">Ține apăsat pe butonul „Mergi” ca să înaintezi.</p>
+</section>
+
+<div id="choice" hidden>
+  <button id="enter" class="main">Intră</button>
+  <button id="skip">Mergi mai departe</button>
+</div>
+
+<p id="caption" role="status"></p>
+
+<div id="pad" hidden>
+  <button id="back">Înapoi</button>
+  <button id="walk">Mergi</button>
+</div>
+
+<button id="mute" aria-pressed="false" hidden>Sunet pornit</button>
+
+<div id="flash"></div>
+
+<section id="planet" class="screen" hidden>
+  <canvas id="planetArt" width="640" height="640" aria-hidden="true"></canvas>
+  <h2 id="planetName"></h2>
+  <p id="planetText"></p>
+  <p class="hint">Nivelul acesta este în construcție.</p>
+  <button id="return" class="main">Înapoi pe coridor</button>
+</section>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
