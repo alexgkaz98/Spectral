@@ -41,7 +41,18 @@
 
 <button id="mute" aria-pressed="false" hidden>Sunet pornit</button>
 
+<div id="hud" hidden>
+  <div id="lives" role="img" aria-label="3 vieți"><i></i><i></i><i></i></div>
+  <div id="track" role="progressbar" aria-label="Drum parcurs" aria-valuemin="0" aria-valuemax="100"><b></b></div>
+</div>
+
 <div id="flash"></div>
+
+<section id="result" class="screen" hidden>
+  <h2 id="resultTitle"></h2>
+  <p id="resultText"></p>
+  <div class="row"><button id="again" class="main">Încearcă din nou</button><button id="leave">Înapoi pe coridor</button></div>
+</section>
 
 <section id="planet" class="screen" hidden>
   <canvas id="planetArt" width="640" height="640" aria-hidden="true"></canvas>

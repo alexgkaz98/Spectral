@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
 // Copilul: pijama deschisă la culoare, păr ciufulit, ghiozdan și o lanternă mică.
-export function createChild() {
+// Cu „explorer”, are cască de astronaut în loc de lanternă și aleargă cu ambele mâini.
+export function createChild({ explorer = false } = {}) {
   const root = new THREE.Group();
   const mat = (color, roughness = .9) => new THREE.MeshStandardMaterial({ color, roughness });
   const cloth = mat('#8fa0ad'), skin = mat('#d9a98a'), hair = mat('#2a1a12'), pack = mat('#8c2f28'), shoe = mat('#d8d2c4');
@@ -20,6 +21,7 @@ export function createChild() {
   const head = new THREE.Group(); head.position.y = 1.0; body.add(head);
   add(head, new THREE.SphereGeometry(.15, 24, 18), skin, 0, 0, 0);
   for (const s of [-1, 1]) add(head, new THREE.SphereGeometry(.032, 10, 8), skin, s * .15, -.015, 0);
+  for (const s of [-1, 1]) add(head, new THREE.SphereGeometry(.019, 10, 8), hair, s * .055, .0, -.142);
   const cap = add(head, new THREE.SphereGeometry(.166, 24, 16, 0, Math.PI * 2, 0, Math.PI * .58), hair, 0, .015, .018);
   cap.rotation.x = .42;
   for (let i = 0; i < 16; i++) {           // șuvițe ciufulite
@@ -40,23 +42,41 @@ export function createChild() {
   const arms = [-1, 1].map(s => limb(s * .15, .79, .25, .042, skin, .045));
   arms[0].g.rotation.z = -.2; arms[1].g.rotation.z = .2;
 
+  const lit = new THREE.Group(); lit.visible = !explorer; root.add(lit);
+  if (explorer) {
+    const glass = add(head, new THREE.SphereGeometry(.245, 28, 20), new THREE.MeshStandardMaterial({ color: '#cfe6ff', transparent: true, opacity: .2, roughness: .08, metalness: .3, depthWrite: false }), 0, .02, 0);
+    glass.renderOrder = 2;
+    add(head, new THREE.TorusGeometry(.15, .032, 10, 24), shoe, 0, -.175, 0).rotation.x = Math.PI / 2;
+  }
+
   // Lanterna din mâna dreaptă.
   const torch = add(arms[1].g, new THREE.CylinderGeometry(.028, .02, .13, 12), mat('#3a3a3a', .4), 0, -.32, -.04);
   add(torch, new THREE.CircleGeometry(.026, 14), new THREE.MeshBasicMaterial({ color: '#fff1cf' }), 0, .067, 0).rotation.x = -Math.PI / 2;
 
+  torch.visible = !explorer;
   const beam = new THREE.SpotLight('#ffe6b8', 9, 13, .46, .85, 1.7);
   beam.position.set(.18, .75, -.25); beam.target.position.set(0, .35, -5);
-  root.add(beam, beam.target);
+  lit.add(beam, beam.target);
 
   // O lumină slabă din spate, ca să se vadă copilul și pereții de lângă el.
   const fill = new THREE.PointLight('#b9c6dc', 3.2, 7, 1.5);
-  fill.position.set(-.35, 1.9, 1.7); root.add(fill);
+  fill.position.set(-.35, 1.9, 1.7); lit.add(fill);
 
   let phase = 0, amount = 0;
   return {
     root,
     // Întoarce true în momentul în care un picior atinge podeaua.
-    update(dt, time, speed) {
+    update(dt, time, speed, pose) {
+      if (pose) {            // alergare sau săritură, pentru niveluri
+        const step = Math.floor(phase / Math.PI), air = pose === 'air';
+        phase += dt * (air ? 3 : Math.min(19, speed * 1.5)); amount += ((air ? 1 : 0) - amount) * Math.min(1, dt * 12);
+        const s = Math.sin(phase), mix = (a, b) => a + (b - a) * amount;
+        legs[0].g.rotation.x = mix(s * 1.05 + .15, .95); legs[1].g.rotation.x = mix(-s * 1.05 + .15, -.75);
+        arms[0].g.rotation.x = mix(-s * 1.1 + .3, 2.3); arms[1].g.rotation.x = mix(s * 1.1 + .3, 2.0);
+        arms[0].g.rotation.z = mix(-.25, -.8); arms[1].g.rotation.z = mix(.25, .8);
+        body.position.y = Math.abs(Math.cos(phase)) * .07 * (1 - amount); body.rotation.x = mix(-.24, -.08); body.rotation.y = s * .1 * (1 - amount);
+        head.rotation.x = .16; return Math.floor(phase / Math.PI) !== step;
+      }
       amount += ((speed > .05 ? 1 : 0) - amount) * Math.min(1, dt * 9);
       const before = Math.floor(phase / Math.PI);
       phase += dt * speed * 3.7;

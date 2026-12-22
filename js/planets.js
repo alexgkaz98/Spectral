@@ -1,7 +1,7 @@
 // Cele patru planete: culoarea ușii, partea coridorului (-1 stânga, 1 dreapta) și poziția.
 export const PLANETS = [
   { id: 'marte', name: 'Marte', color: '#ff4a1c', side: -1, z: -6,
-    bands: ['#5b1c0e', '#b5431f', '#d9683a', '#a63a1b', '#c9582e', '#6d2412'], rough: 1,
+    bands: ['#5b1c0e', '#b5431f', '#d9683a', '#a63a1b', '#c9582e', '#6d2412'], rough: 1, playable: true,
     text: 'Furtuni de praf și stânci care se prăbușesc.' },
   { id: 'saturn', name: 'Saturn', color: '#ffb52e', side: 1, z: -12.5,
     bands: ['#8d6a35', '#d9b46c', '#f0d79c', '#c79a52', '#e6c581', '#9c7539'], ring: true,

@@ -10,7 +10,7 @@ body { color: var(--ink); font: 400 17px/1.5 Jost, "Century Gothic", sans-serif;
 
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 14px; padding: 24px; text-align: center; transition: opacity .9s; }
-.screen p { margin: 0; max-width: 34ch; }
+.screen p { margin: 0; max-width: 34ch; text-wrap: balance; }
 .screen.gone { opacity: 0; pointer-events: none; }
 #title { background: rgba(0,0,0,.42); }
 h1, h2 { margin: 0; font-weight: 300; line-height: 1.05; }
@@ -44,3 +44,13 @@ button.main:disabled { opacity: .5; cursor: default; }
 .touch { display: none; }
 @media (hover: none) and (pointer: coarse) { #caption { bottom: 116px; } .touch { display: block; } .keys { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+#hud { position: fixed; left: 20px; right: 150px; top: 16px; height: 44px; display: flex; align-items: center; gap: 18px; pointer-events: none; }
+#lives { display: flex; gap: 7px; }
+#lives i { width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--ink); background: var(--ink); transition: background .3s, transform .3s; }
+#lives i.lost { background: transparent; transform: scale(.7); opacity: .5; }
+#track { flex: 1; max-width: 420px; height: 5px; border-radius: 3px; background: rgba(233,228,214,.25); overflow: hidden; }
+#track b { display: block; height: 100%; width: 100%; background: var(--ink); transform-origin: left; transform: scaleX(0); }
+#result { background: rgba(5,3,3,.66); }
+#result .row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+#result button { margin: 14px 0; }

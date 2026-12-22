@@ -1,0 +1,342 @@
+import * as THREE from 'three';
+import { createChild } from './child.js';
+import { createFx, noise3, rockGeometry } from './fx.js';
+
+// Nivelul de alergare. „theme” conține culorile planetei, ca să poată fi refolosit la celelalte.
+export const MARS = { fog: '#7d3216', skyTop: '#1c0c0e', sun: '#9fd0ff', ground: '#b9764f', rock: '#7d4630', cliff: '#a05a36',
+  lava: '#ff5a14', dust: '#a85a32', spark: '#ff9a3c', light: '#ffd9b0' };
+
+export const LENGTH = 950;
+const LANE = 1.95, ROW = 3, ROWS = 46, CHUNK = 60, CHUNKS = 4;
+const GRAVITY = 35, JUMP = 11.9, LIVES = 3;
+const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, smooth = THREE.MathUtils.smoothstep;
+const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+const pick = a => a[Math.random() * a.length | 0], R = a => (Math.random() * 2 - 1) * a;
+
+function groundTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+  g.fillStyle = '#cfcfcf'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 5000; i++) {
+    const s = Math.random() ** 3 * 9 + 1; g.fillStyle = Math.random() < .55 ? `rgba(40,20,15,${Math.random() * .22})` : `rgba(255,240,225,${Math.random() * .2})`;
+    g.beginPath(); g.ellipse(Math.random() * 512, Math.random() * 512, s * 1.5, s, Math.random() * 3, 0, 7); g.fill();
+  }
+  for (let i = 0; i < 9; i++) { // crăpături
+    let x = Math.random() * 512, y = Math.random() * 512, a = Math.random() * 7; g.strokeStyle = 'rgba(20,8,6,.6)'; g.lineWidth = 1 + Math.random() * 2; g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 14; k++) { a += R(.7); x += Math.cos(a) * 16; y += Math.sin(a) * 16; g.lineTo(x, y); } g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+
+const NOISE = `float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+  float fbm(vec2 p) { return n2(p) * 0.55 + n2(p * 2.1 + 7.0) * 0.3 + n2(p * 4.3 + 3.0) * 0.15; }`;
+const OUT = `
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>`;
+
+export function createRunner({ theme = MARS, audio, calm, onHud, onEnd, onCaption }) {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .1, 520);
+  const fogColor = new THREE.Color(theme.fog); scene.fog = new THREE.Fog(theme.fog, 22, 135); scene.background = fogColor;
+  const color = c => new THREE.Color(c);
+
+  // --- lumină și cer ---
+  const sunDir = new THREE.Vector3(.2, .13, -1).normalize();
+  const sun = new THREE.DirectionalLight(theme.light, 3.1); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.002; sun.shadow.normalBias = .04;
+  Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 26, bottom: -16, near: 1, far: 80 });
+  const rim = new THREE.DirectionalLight('#ffb48a', .9);
+  scene.add(sun, sun.target, rim, rim.target, new THREE.HemisphereLight('#dba487', '#5a2a18', 1.3));
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(450, 40, 24), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { horizon: { value: fogColor }, top: { value: color(theme.skyTop) }, sunColor: { value: color(theme.sun) }, sunDir: { value: sunDir }, time: { value: 0 }, storm: { value: 0 }, bolt: { value: 0 } },
+    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 horizon, top, sunColor, sunDir; uniform float time, storm, bolt; varying vec3 vDir; ${NOISE}
+      void main() { vec3 d = normalize(vDir); float h = max(0.0, d.y);
+        vec3 c = mix(horizon, top, smoothstep(0.0, 0.62, h));
+        vec2 q = d.xz / (h + 0.22) * 1.3; float cloud = fbm(q + vec2(time * 0.05, time * 0.13) + fbm(q * 1.7 - time * 0.04));
+        c = mix(c, horizon * 1.5, smoothstep(0.42, 0.8, cloud) * (0.35 + storm * 0.5) * smoothstep(0.0, 0.12, h));
+        c *= 1.0 - smoothstep(0.5, 0.2, cloud) * storm * 0.5 * smoothstep(0.02, 0.3, h);
+        c += vec3(1.0, 0.75, 0.6) * bolt * smoothstep(0.4, 0.75, cloud) * 0.8;
+        float s = max(0.0, dot(d, sunDir)); float veil = 1.0 - storm * 0.55;
+        c += sunColor * (pow(s, 26.0) * 0.26 + pow(s, 180.0) * 0.6 + smoothstep(0.9988, 0.9993, s) * 6.0) * veil;
+        vec2 st = d.xz / (d.y + 0.4) * 90.0; c += step(0.9965, h2(floor(st))) * smoothstep(0.35, 0.8, h) * (1.0 - storm) * 0.5;
+        gl_FragColor = vec4(c, 1.0); ${OUT} }`,
+  }));
+  sky.renderOrder = -1; sky.frustumCulled = false; scene.add(sky);
+
+  // --- lava de sub drum ---
+  const lava = new THREE.Mesh(new THREE.PlaneGeometry(9, 210), new THREE.ShaderMaterial({
+    uniforms: { hot: { value: color(theme.lava) }, horizon: { value: fogColor }, time: { value: 0 } },
+    vertexShader: 'varying vec3 vW; varying float vD; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 p = viewMatrix * w; vD = -p.z; gl_Position = projectionMatrix * p; }',
+    fragmentShader: `uniform vec3 hot, horizon; uniform float time; varying vec3 vW; varying float vD; ${NOISE}
+      void main() { vec2 p = vW.xz * 0.9; float n = fbm(p + vec2(time * 0.3, time * 0.5) + fbm(p * 1.8 - time * 0.25) * 1.6);
+        vec3 c = mix(hot * 0.1, hot * 2.2, smoothstep(0.35, 0.62, n)); c += vec3(1.0, 0.75, 0.3) * smoothstep(0.62, 0.8, n) * 2.5;
+        gl_FragColor = vec4(mix(c, horizon, smoothstep(22.0, 135.0, vD)), 1.0); ${OUT} }`,
+  }));
+  lava.rotation.x = -Math.PI / 2; lava.position.y = -1.15; scene.add(lava);
+
+  // --- dalele drumului ---
+  const map = groundTexture();
+  const slabGeo = new THREE.BoxGeometry(LANE - .05, 1, ROW - .06, 3, 1, 4), sp = slabGeo.attributes.position;
+  for (let i = 0; i < sp.count; i++) {   // margini sfărâmate
+    const x = sp.getX(i), z = sp.getZ(i), y = sp.getY(i), edge = Math.abs(x) > .9 || Math.abs(z) > 1.4;
+    if (edge) sp.setXYZ(i, x * (.95 + noise3(x * 3, 1, z * 3) * .06), y - (y > 0 ? noise3(x * 2, 5, z * 2) * .07 : 0), z * (.965 + noise3(z * 3, 2, x * 3) * .04));
+  }
+  slabGeo.computeVertexNormals(); slabGeo.translate(0, -.5, 0);
+  const slabMat = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 3, roughness: .95 });
+  const slabs = new THREE.InstancedMesh(slabGeo, slabMat, ROWS * 3); slabs.receiveShadow = true; slabs.frustumCulled = false; scene.add(slabs);
+  const rows = Array.from({ length: ROWS }, () => ({ idx: -1, s: [0, 1, 2].map(() => ({})) }));
+
+  // --- terenul din lateral ---
+  const landMat = new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: 1, flatShading: true });
+  const COLS = [2.95, 3.15, 4, 5.5, 7.5, 10, 13, 16, 19, 22, 26, 31, 37, 44, 53, 64, 80, 105], ZN = 24;
+  const heightAt = (x, z) => {
+    const a = Math.abs(x); if (a < 3) return -1.6;
+    const dunes = noise3(x * .22, 3, z * .22) * 1.3 * smooth(a, 3.5, 9) + noise3(x * .9, 8, z * .9) * .22;
+    const mesa = smooth(noise3(x * .035 + 40, 1, z * .03), .42, .56) * smooth(a, 11, 24), top = 9 + noise3(x * .05, 6, z * .05) * 16;
+    return dunes + mesa * top + smooth(a, 40, 100) * 10;
+  };
+  const cliff = color(theme.cliff), sand = color(theme.ground), tmpC = new THREE.Color(), tmpC2 = color('#cbb8a6');
+  const chunks = [];
+  for (let c = 0; c < CHUNKS; c++) for (const side of [-1, 1]) {
+    const geo = new THREE.PlaneGeometry(1, 1, COLS.length - 1, ZN);
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3));
+    const m = new THREE.Mesh(geo, landMat); m.receiveShadow = true; m.frustumCulled = false; scene.add(m); chunks.push({ m, side, slot: c, idx: null });
+  }
+  function shapeChunk(ch, idx) {
+    ch.idx = idx; const { position: p, uv, color: col } = ch.m.geometry.attributes, W = COLS.length;
+    for (let r = 0; r <= ZN; r++) for (let c = 0; c < W; c++) {
+      const i = r * W + c, x = ch.side * (ch.side > 0 ? COLS[c] : COLS[W - 1 - c]), z = -(idx * CHUNK) - CHUNK + (r / ZN) * CHUNK, y = heightAt(x, z);
+      p.setXYZ(i, x, y, z); uv.setXY(i, x / 5, (z + y) / 5);
+      const band = .75 + .35 * noise3(3, y * .9, 1); tmpC.copy(sand).lerp(cliff, smooth(y, 1.5, 5)).multiplyScalar(y > 2 ? band : 1); col.setXYZ(i, tmpC.r, tmpC.g, tmpC.b);
+    }
+    p.needsUpdate = uv.needsUpdate = col.needsUpdate = true;
+  }
+
+  // --- praful purtat de vânt ---
+  const windGeo = new THREE.BufferGeometry(), wn = 420, wp = new Float32Array(wn * 6);
+  for (let i = 0; i < wn; i++) { const v = [Math.random(), Math.random(), Math.random()]; wp.set([...v, ...v], i * 6); }
+  windGeo.setAttribute('position', new THREE.BufferAttribute(wp, 3));
+  windGeo.setAttribute('end', new THREE.BufferAttribute(new Float32Array(wn * 2).map((_, i) => i % 2), 1));
+  const wind = new THREE.LineSegments(windGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+    uniforms: { eye: { value: new THREE.Vector3() }, flow: { value: 0 }, storm: { value: 0 }, tint: { value: color(theme.dust).multiplyScalar(1.7) } },
+    vertexShader: `attribute float end; uniform vec3 eye; uniform float flow, storm; varying float vA;
+      void main() { vec3 box = vec3(26.0, 9.0, 44.0); vec3 w = position * box; w.x -= flow * (4.0 + position.y * 5.0); w.z += flow * 6.0;
+        vec3 o = eye - vec3(13.0, 3.5, 40.0); w = mod(w - o, box) + o; w += vec3(-0.35, 0.05, 0.9) * end * (0.4 + storm);
+        vec4 p = viewMatrix * vec4(w, 1.0); vA = (0.12 + storm * 0.5) * (1.0 - end) * smoothstep(0.5, 4.0, -p.z); gl_Position = projectionMatrix * p; }`,
+    fragmentShader: `uniform vec3 tint; varying float vA; void main() { gl_FragColor = vec4(tint, vA); ${OUT} }` }));
+  wind.frustumCulled = false; scene.add(wind);
+
+  // --- roci, turnuri, meteoriți ---
+  const rockMat = new THREE.MeshStandardMaterial({ color: theme.rock, roughness: 1, flatShading: true });
+  const hotMat = new THREE.MeshStandardMaterial({ color: '#3a1408', emissive: theme.lava, emissiveIntensity: .75, roughness: 1, flatShading: true });
+  const rockGeos = [1, 2, 3, 4].map(s => rockGeometry(s * 11)), fx = createFx(scene, { ...theme, rock: rockMat });
+  const mesh = (mat, x, y, z, sx, sy = sx, sz = sx) => {
+    const m = new THREE.Mesh(pick(rockGeos), mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.y = Math.random() * 6; m.castShadow = m.receiveShadow = true; return m;
+  };
+  // Un stâlp de piatră făcut din bucăți, cu baza în origine.
+  const pillar = (h, r) => {
+    const g = new THREE.Group(), n = Math.max(3, Math.round(h / 1.7));
+    for (let i = 0; i < n; i++) g.add(mesh(rockMat, R(.12), (i + .5) * h / n, R(.12), r * (1.15 - .4 * i / n), h / n * .72, r * (1.15 - .4 * i / n)));
+    return g;
+  };
+
+  // --- ușa de la final ---
+  const gate = new THREE.Group(); {
+    const glow = new THREE.MeshBasicMaterial({ color: color(theme.sun).multiplyScalar(3), fog: false });
+    for (const [w, h, x, y] of [[.16, 4.6, -1.5, 2.3], [.16, 4.6, 1.5, 2.3], [3.16, .16, 0, 4.6]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, .3), glow); b.position.set(x, y, 0); gate.add(b); }
+    const veil = new THREE.Mesh(new THREE.PlaneGeometry(3, 4.6), new THREE.MeshBasicMaterial({ color: color(theme.sun).multiplyScalar(1.4), transparent: true, opacity: .55, side: THREE.DoubleSide, fog: false }));
+    veil.position.y = 2.3; gate.add(veil); const l = new THREE.PointLight(theme.sun, 30, 22, 1.5); l.position.set(0, 2.5, 1.5); gate.add(l);
+  }
+  gate.position.z = -LENGTH; scene.add(gate);
+
+  const child = createChild({ explorer: true }); child.root.scale.setScalar(1.3); scene.add(child.root);
+  child.root.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
+
+  // --- starea jocului ---
+  const s = {}; let events = [], decor = [], falling = [], gaps = new Map(), time = 0, aspect = 1;
+  const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3(), dummy = new THREE.Object3D();
+  const progress = () => clamp(s.d / LENGTH, 0, 1), speedAt = d => 11 + 7.5 * clamp(d / LENGTH, 0, 1);
+  const hud = () => onHud?.({ lives: s.lives, progress: progress() });
+
+  function reset() {
+    for (const e of [...events, ...decor]) for (const m of e.meshes) scene.remove(m);
+    falling.forEach(f => scene.remove(f.m)); events = []; decor = []; falling = []; gaps = new Map(); fx.clear();
+    Object.assign(s, { mode: 'run', d: 0, x: 0, lane: 1, y: 0, vy: 0, air: false, want: 0, lives: LIVES, safe: 0, slow: 0, speed: 0, clock: 0, t: 0,
+      nextEvent: 51, nextDecor: 14, sky: 2, last: '', repeat: 0, bolt: 0, told: false });
+    rows.forEach(r => { r.idx = -1; }); child.root.visible = true; child.root.rotation.set(0, 0, 0);
+    camPos.set(0, 5.5, 11); camLook.set(0, 1, -4); layout(); audio.run(0); hud();
+  }
+
+  function setRow(row, idx) {
+    row.idx = idx; const mask = gaps.get(idx) || 0;
+    row.s.forEach((q, l) => Object.assign(q, { state: 0, y: R(.03), vy: 0, rx: 0, rz: 0, wx: 0, wz: 0, t: 0, gap: !!(mask >> l & 1), delay: .35 + Math.random() * 1.1,
+      shade: .78 + Math.random() * .35 }));
+    row.s.forEach((q, l) => slabs.setColorAt((idx % ROWS) * 3 + l, tmpC.set(theme.ground).lerp(tmpC2, .3).multiplyScalar(q.shade * 1.3)));
+    if (slabs.instanceColor) slabs.instanceColor.needsUpdate = true;
+  }
+  function drop(q, kick = 0) { if (q.state < 2) Object.assign(q, { state: 2, vy: kick, wx: R(1.6), wz: R(1.6) }); }
+  const slabAt = (d, x) => { const idx = Math.floor(d / ROW), row = rows[((idx % ROWS) + ROWS) % ROWS]; return row.idx === idx ? row.s[clamp(Math.round(x / LANE) + 1, 0, 2)] : null; };
+
+  // --- ce urmează pe traseu ---
+  function spawnEvent() {
+    const p = s.nextEvent / LENGTH, idx = Math.floor(s.nextEvent / ROW), d = (idx + .5) * ROW, z = -d;
+    const bag = ['rock', 'rock', 'pair', 'gap', ...(p > .12 ? ['tower', 'pair'] : []), ...(p > .25 ? ['meteor', 'meteor', 'split'] : []), ...(p > .6 ? ['meteor', 'meteor', 'tower', 'gap'] : [])];
+    let type = pick(bag); if (type === s.last && ++s.repeat > 1) type = pick(bag.filter(b => b !== type)); if (type !== s.last) s.repeat = 0; s.last = type;
+    const lanes = [0, 1, 2].sort(() => Math.random() - .5), e = { type, d, lanes: [], meshes: [], state: 0, t: 0 }, laneX = l => (l - 1) * LANE;
+    const boulder = l => { const m = mesh(rockMat, laneX(l), .62, z, .95, 1.05, .95); m.userData.lane = l; scene.add(m); e.meshes.push(m); };
+    if (type === 'rock' || type === 'pair') { e.lanes = lanes.slice(0, type === 'pair' ? 2 : 1); e.lanes.forEach(boulder); }
+    else if (type === 'gap') { gaps.set(idx, 7); if (p > .45) gaps.set(idx + 1, 7); }
+    else if (type === 'split') { const mask = (1 << lanes[0]) | (1 << lanes[1]); for (let k = 0; k < 3; k++) gaps.set(idx + k, mask); e.lanes = lanes.slice(0, 2); }
+    else if (type === 'tower') {
+      const side = pick([-1, 1]), g = pillar(10.5, .62); g.position.set(side * 5, -.1, z); g.userData.side = side; scene.add(g); e.meshes.push(g);
+    } else if (type === 'meteor') {
+      e.lanes = lanes.slice(0, p > .5 ? 2 : 1);
+      e.lanes.forEach(l => { const ring = new THREE.Mesh(new THREE.RingGeometry(.55, .8, 32), new THREE.MeshBasicMaterial({ color: color(theme.spark).multiplyScalar(2.5), transparent: true, opacity: 0, depthWrite: false }));
+        ring.rotation.x = -Math.PI / 2; ring.position.set(laneX(l), .06, z); ring.userData = { lane: l, ring: true }; scene.add(ring); e.meshes.push(ring); });
+    }
+    events.push(e); s.nextEvent = d + speedAt(d) * lerp(1.4, 1.0, p) + (type === 'split' ? ROW * 2 : 0) + Math.random() * 3;
+  }
+  function spawnDecor() {
+    const side = pick([-1, 1]), x = side * (5.6 + Math.random() * 6), h = 4 + Math.random() * 6, g = pillar(h, .55 + Math.random() * .6);
+    g.position.set(x, heightAt(x, -s.nextDecor) - .3, -s.nextDecor); g.rotation.z = R(.08); scene.add(g);
+    decor.push({ d: s.nextDecor, meshes: [g], at: Math.random() < .75 ? 16 + Math.random() * 16 : -99 }); s.nextDecor += 7 + Math.random() * 9;
+  }
+  // Rupe un stâlp în bucăți care cad fiecare separat.
+  function crumble(g) {
+    const side = Math.sign(g.position.x); g.updateMatrixWorld(true);
+    for (const m of [...g.children]) { scene.attach(m); falling.push({ m, vx: side * (.5 + Math.random() * 3), vy: Math.random() * 3, vz: 1 + R(3), wx: R(4), wz: R(4), life: 3.2 }); }
+    scene.remove(g); fx.dust(g.position.x, 1.5, g.position.z, 9, 1.8); fx.shards(g.position.x, 2.5, g.position.z, 9, .8); fx.shake = Math.max(fx.shake, .28); audio.boom(.28);
+  }
+  function skyMeteor() {
+    const side = pick([-1, 1]), x = side * (13 + Math.random() * 34), z = -s.d - 34 - Math.random() * 60, m = mesh(hotMat, x + R(10) - side * 14, 46, z - 24, 1 + Math.random() * 1.3);
+    scene.add(m); const T = 1.15, to = heightAt(x, z);
+    falling.push({ m, life: T, fire: true, vx: (x - m.position.x) / T, vy: (to - 46) / T, vz: 24 / T, wx: 3, wz: 2, land() { fx.blast(x, to, z, 2.4, .35); audio.boom(.4); } });
+  }
+
+  function hurt() {
+    s.lives--; s.safe = 1.7; s.slow = .3; s.speed *= .55; fx.shake = 1; audio.hit(); hud(); navigator.vibrate?.(80);
+    if (s.lives <= 0) { s.mode = 'dead'; s.t = 0; s.vy = 6; for (const r of rows) if (Math.abs(r.idx * ROW - s.d) < 16) r.s.forEach(q => drop(q, Math.random() * 3)); fx.blast(s.x, 0, -s.d, 1.6, 1); audio.boom(.9); }
+  }
+  function breakRock(e, m) { fx.blast(m.position.x, .6, m.position.z, 1.1, .9); scene.remove(m); e.meshes.splice(e.meshes.indexOf(m), 1); }
+
+  function updateEvents(dt) {
+    while (s.nextEvent < s.d + 118 && s.nextEvent < LENGTH - 58) spawnEvent();
+    while (s.nextDecor < s.d + 125 && s.nextDecor < LENGTH + 60) spawnDecor();
+    const sp = Math.max(8, s.speed), free = s.mode === 'run' && s.safe <= 0;
+    for (const e of events) {
+      const ahead = e.d - s.d, eta = ahead / sp;
+      if (e.type === 'tower') {
+        const g = e.meshes[0], side = g.userData.side;
+        if (e.state === 0 && eta < 2.1) { e.state = 1; fx.dust(side * 5, 0, -e.d, 8, 1.2); audio.crack(); }
+        if (e.state === 1) {
+          e.t = Math.min(1, e.t + dt / .95); g.rotation.z = side * e.t ** 2.4 * Math.PI / 2; g.position.y = lerp(-.1, .38, e.t);
+          if (e.t === 1) { e.state = 2; for (const x of [-3.5, -1, 1.5, 3.8]) fx.dust(x, .1, -e.d, 5, 1.4); fx.blast(0, .2, -e.d, 1, .6); audio.boom(.6); }
+        }
+        if (free && e.state === 2 && Math.abs(ahead) < .7 && s.y < .75) { hurt(); fx.shards(s.x, .6, -e.d, 14, 1); }
+      } else if (e.type === 'meteor') {
+        if (e.state === 0) { const o = smooth(-eta, -2.6, -2) * (.55 + .4 * Math.sin(time * 16)); for (const m of e.meshes) { m.material.opacity = o; m.scale.setScalar(1 + .25 * Math.sin(time * 8)); } }
+        if (e.state === 0 && eta < 1.7) {
+          e.state = 1; const T = .7; audio.crack();
+          for (const l of e.lanes) { const x = (l - 1) * LANE, m = mesh(hotMat, x + R(12), 34, -e.d - 20, .95); m.userData.lane = l; scene.add(m);
+            falling.push({ m, life: T, fire: true, keep: true, vx: (x - m.position.x) / T, vy: -33.4 / T, vz: 20 / T, wx: 5, wz: 3, land() {
+              e.meshes.filter(q => q.userData.ring && q.userData.lane === l).forEach(q => { scene.remove(q); e.meshes.splice(e.meshes.indexOf(q), 1); });
+              m.position.set(x, .55, -e.d); e.meshes.push(m); fx.blast(x, .1, -e.d, 1.5, .75); audio.boom(.75); } }); }
+        }
+      }
+      if (free && Math.abs(ahead) < .95 && s.y < 1.35) for (const m of e.meshes) if (m.isMesh && !m.userData.ring && Math.abs((m.userData.lane - 1) * LANE - s.x) < 1.05) { breakRock(e, m); hurt(); break; }
+    }
+    for (const list of [events, decor]) for (let i = list.length - 1; i >= 0; i--) {
+      const e = list[i];
+      if (e.at && s.mode !== 'dead' && e.d - s.d < e.at && e.meshes[0]) { crumble(e.meshes[0]); e.meshes = []; }
+      if (e.d < s.d - 14 && s.mode !== 'finish') { e.meshes.forEach(m => scene.remove(m)); list.splice(i, 1); }
+    }
+    for (let i = falling.length - 1; i >= 0; i--) {
+      const f = falling[i], p = f.m.position; f.life -= dt; if (!f.fire) f.vy -= 15 * dt;
+      p.x += f.vx * dt; p.y += f.vy * dt; p.z += f.vz * dt; f.m.rotation.x += f.wx * dt; f.m.rotation.z += f.wz * dt;
+      if (f.fire) fx.trail(p.x, p.y, p.z, f.m.scale.x);
+      else { const g = heightAt(p.x, p.z) + .3; if (p.y < g && f.vy < 0) { if (f.vy < -4) fx.dust(p.x, g, p.z, 3, 1.1); p.y = g; f.vy *= -.25; f.vx *= .5; f.vz *= .5; f.wx *= .4; f.wz *= .4; } }
+      if (f.life <= 0) { f.land?.(); if (!f.keep) scene.remove(f.m); falling.splice(i, 1); }
+    }
+  }
+
+  function layout(dt = 0) {
+    const first = Math.max(0, Math.floor(s.d / ROW) - 5);
+    for (let k = 0; k < ROWS; k++) {
+      const idx = first + k, slot = idx % ROWS, row = rows[slot]; if (row.idx !== idx) setRow(row, idx);
+      const ahead = idx * ROW - s.d;
+      row.s.forEach((q, l) => {
+        const at = s.speed * (1.15 + q.delay * .55);
+        if (q.gap && q.state === 0 && ahead < at + 9) q.state = 1;
+        if (q.gap && q.state === 1 && ahead < at) { drop(q, 1.5); fx.dust((l - 1) * LANE, 0, -idx * ROW - 1.5, 3, 1.1); if (l === 1) { audio.boom(.35); fx.shake = Math.max(fx.shake, .3); } }
+        if (ahead < -ROW - .15 - q.delay * .4 && q.state < 2 && idx * ROW < LENGTH - 3) { drop(q); if (Math.random() < .3) fx.sparks((l - 1) * LANE, -.8, -idx * ROW - 1.5, 4, .7); }
+        if (q.state === 2) { q.vy -= 16 * dt; q.y += q.vy * dt; q.rx += q.wx * dt; q.rz += q.wz * dt; }
+        const j = q.state === 1 ? .05 : 0;
+        dummy.position.set((l - 1) * LANE + R(j), Math.max(-9, q.y) + R(j), -idx * ROW - ROW / 2); dummy.rotation.set(q.rx, 0, q.rz); dummy.scale.setScalar(1); dummy.updateMatrix();
+        slabs.setMatrixAt(slot * 3 + l, dummy.matrix);
+      });
+    }
+    slabs.instanceMatrix.needsUpdate = true;
+    const base = Math.floor(s.d / CHUNK) - 1;
+    for (const c of chunks) { const idx = base + (((c.slot - base) % CHUNKS) + CHUNKS) % CHUNKS; if (c.idx !== idx) shapeChunk(c, idx); }
+  }
+
+  function jump() { s.vy = JUMP; s.air = true; s.want = 0; audio.jump(); fx.dust(s.x, 0, -s.d, 4, .6); }
+  function input(a) {
+    if (s.mode !== 'run') return;
+    if (a === 'left') s.lane = Math.max(0, s.lane - 1); else if (a === 'right') s.lane = Math.min(2, s.lane + 1);
+    else if (a === 'jump') { if (s.air) s.want = .18; else jump(); }
+  }
+
+  function step(real) {
+    let dt = real * (s.slow > 0 ? .35 : 1) * (s.mode === 'finish' ? .8 : 1); s.slow -= real; time += dt; s.clock += dt; s.t += dt;
+    const p = progress(), storm = smooth(p, .2, .85);
+    if (s.mode === 'run') {
+      s.speed = damp(s.speed, speedAt(s.d) * smooth(s.clock, -.6, 1), 2.2, dt); s.safe -= dt; s.want -= dt;
+      if (s.d > LENGTH - 46) { s.lane = 1; if (!s.told) { s.told = true; onCaption?.('Ușa! Fugi spre lumină!'); } }
+      if (s.d > LENGTH - 21) { s.mode = 'finish'; s.t = 0; camPos.set(3.6, 1.3, -LENGTH + 1.5); camLook.set(0, 1.4, -LENGTH + 20); audio.boom(.8); }
+    } else if (s.mode === 'finish') {
+      s.speed = damp(s.speed, 13, 2, dt); s.lane = 1;
+      if (Math.random() < dt * 9) { const z = -s.d + 7 + Math.random() * 26; fx.blast(R(9), 0, z, 1.5 + Math.random(), .6); audio.boom(.4); }
+      if (s.d > LENGTH + .8 && !s.over) { s.over = true; child.root.visible = false; audio.boom(.9); onEnd({ won: true, lives: s.lives, time: s.clock }); }
+    } else if (s.mode === 'dead') { s.speed = damp(s.speed, 0, 2.5, dt); if (s.t > 1.9 && !s.over) { s.over = true; onEnd({ won: false, progress: p }); } }
+    if (s.mode === 'run') s.over = false;
+    if (!(s.mode === 'finish' && s.over)) s.d += s.speed * dt;
+
+    s.x = damp(s.x, (s.lane - 1) * LANE, 13, dt);
+    if (s.air || s.mode === 'dead') {
+      s.vy -= GRAVITY * (s.mode === 'dead' ? .45 : 1) * dt; s.y += s.vy * dt;
+      if (s.y <= 0 && s.mode !== 'dead') { s.y = 0; s.air = false; fx.dust(s.x, 0, -s.d, 5, .7); audio.step(); if (s.want > 0) jump(); }
+    }
+    if (s.mode === 'run' && !s.air) { const q = slabAt(s.d, s.x); if (q && q.state === 2 && q.gap && s.safe <= 0) { hurt(); if (s.mode === 'run') { s.vy = JUMP; s.air = true; fx.sparks(s.x, 0, -s.d, 24, 1); } } }
+
+    updateEvents(dt); layout(dt);
+    s.sky -= dt; if (s.sky <= 0 && s.mode !== 'finish') { skyMeteor(); s.sky = lerp(2.6, .7, p) * (.6 + Math.random() * .8); }
+    if (storm > .4 && Math.random() < dt * .22 && !calm) { s.bolt = 1; audio.boom(.3); } s.bolt *= Math.exp(-5 * dt);
+    fx.update(dt);
+
+    child.root.position.set(s.x, s.y, -s.d); child.root.rotation.z = (s.x - (s.lane - 1) * LANE) * .16; child.root.rotation.y = ((s.x - (s.lane - 1) * LANE)) * .3;
+    if (s.mode !== 'finish') child.root.visible = !(s.safe > 0 && s.mode === 'run' && Math.sin(time * 34) > .35);
+    if (child.update(dt, time, s.speed, s.air || s.mode === 'dead' ? 'air' : 'run') && !s.air) { audio.step(); fx.dust(s.x, 0, -s.d + .3, 1, .45); }
+
+    // camera
+    const tall = aspect < .8;
+    if (s.mode === 'finish') { wantPos.set(3.0, 1.5, -LENGTH + 1); wantLook.set(0, 1.5, Math.max(-LENGTH + 9, -s.d + 3)); }
+    else if (s.mode === 'dead') { wantPos.set(s.x * .5, 5.5, -s.d + 6); wantLook.set(s.x, -1, -s.d - 2); }
+    else { wantPos.set(s.x * .62, 4.3 + s.y * .18, -s.d + (tall ? 7.6 : 7)); wantLook.set(s.x * .75, .8 + s.y * .15, -s.d - 4.5); }
+    const kz = s.mode === 'run' ? 11 : 3; camPos.x = damp(camPos.x, wantPos.x, 7, dt); camPos.y = damp(camPos.y, wantPos.y, 5, dt); camPos.z = damp(camPos.z, wantPos.z, kz, dt);
+    camLook.x = damp(camLook.x, wantLook.x, 7, dt); camLook.y = damp(camLook.y, wantLook.y, 5, dt); camLook.z = damp(camLook.z, wantLook.z, kz, dt);
+    camera.position.copy(camPos); camera.lookAt(camLook);
+    if (!calm) { const k = (fx.shake ** 2) * .38 + storm * .012; camera.position.x += R(k); camera.position.y += R(k); camera.rotation.z += R(k * .1); }
+    camera.fov = (tall ? 74 : 58) + (calm ? 0 : s.speed * .35); camera.updateProjectionMatrix();
+
+    const z = -s.d; sky.position.set(0, 0, z); lava.position.z = z - 80;
+    sun.target.position.set(0, 0, z - 6); sun.position.set(9, 24, z - 26); rim.target.position.set(0, 1, z); rim.position.set(-6, 7, z + 12);
+    sky.material.uniforms.time.value = lava.material.uniforms.time.value = time; sky.material.uniforms.storm.value = wind.material.uniforms.storm.value = storm; sky.material.uniforms.bolt.value = s.bolt;
+    wind.material.uniforms.eye.value.copy(camPos); wind.material.uniforms.flow.value = time; scene.fog.far = lerp(140, 100, storm); audio.run(s.mode === 'dead' ? 0 : p); hud();
+  }
+
+  return { scene, camera, reset, step, input, state: s, get events() { return events; }, gaps,
+    get upcoming() { return { events, gaps }; },
+    resize(w, h, pixels) { aspect = w / h; camera.aspect = aspect; camera.updateProjectionMatrix(); fx.setScale(pixels, aspect < .8 ? 78 : 63); } };
+}
