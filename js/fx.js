@@ -60,7 +60,7 @@ function particlePool(scene, max, blending, light) {
 }
 
 export function createFx(scene, { dust, spark, rock }) {
-  const puffs = particlePool(scene, 520, THREE.NormalBlending), sparks = particlePool(scene, 420, THREE.AdditiveBlending, true);
+  const puffs = particlePool(scene, 520, THREE.NormalBlending), sparks = particlePool(scene, 640, THREE.AdditiveBlending, true);
   const dustColor = new THREE.Color(dust), sparkColor = new THREE.Color(spark).multiplyScalar(3);
   const R = a => (Math.random() * 2 - 1) * a, m4 = new THREE.Object3D();
 
@@ -84,6 +84,11 @@ export function createFx(scene, { dust, spark, rock }) {
     },
     sparks(x, y, z, n, power = 1) {
       for (let i = 0; i < n; i++) sparks.emit(x, y, z, R(8 * power), Math.random() * 9 * power, R(8 * power), .4 + Math.random() * .7, .2 * power, .03, sparkColor, 1, 14, .6);
+    },
+    ember(x, y, z) { sparks.emit(x, y, z, R(1.4) - 1, .5 + Math.random() * 1.6, R(1) + 1.5, 1.6 + Math.random() * 1.6, .07 + Math.random() * .09, .03, sparkColor, .9, -.2, .2); },
+    jet(x, y, z, k) {
+      for (let i = 0; i < 3; i++) sparks.emit(x + R(.25), y, z + R(.25), R(1.7), (7 + Math.random() * 7) * k, R(1.7), .9 + Math.random() * .5, .55, .1, sparkColor, .9, 13, .1);
+      if (Math.random() < .25) puffs.emit(x, y + 1, z, R(1), 2.5, R(1), 1.4, .8, 3, dustColor, .35, -.3, .8);
     },
     trail(x, y, z, s) {
       sparks.emit(x + R(.3 * s), y + R(.3 * s), z + R(.3 * s), R(1), R(1), R(1), .5, 1.5 * s, .2, sparkColor, .7);

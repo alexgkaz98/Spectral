@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { createChild } from './child.js';
+import { createCinema } from './cinema.js';
 import { createFx, noise3, rockGeometry } from './fx.js';
 
 // Nivelul de alergare. „theme” conține culorile planetei, ca să poată fi refolosit la celelalte.
-export const MARS = { fog: '#7d3216', skyTop: '#1c0c0e', sun: '#9fd0ff', ground: '#b9764f', rock: '#7d4630', cliff: '#a05a36',
+export const MARS = { fog: '#a8452a', skyTop: '#1b1040', sun: '#9fd0ff', ground: '#c4703f', rock: '#6e3a34', cliff: '#b0482a', strata: ['#d98a45', '#7a2438', '#e0a25a', '#9c3324', '#5c2546'], ambient: '#a98cf0', bounce: '#8a2c12',
   lava: '#ff5a14', dust: '#a85a32', spark: '#ff9a3c', light: '#ffd9b0' };
 
 export const LENGTH = 950;
@@ -35,17 +36,17 @@ const OUT = `
   #include <tonemapping_fragment>
   #include <colorspace_fragment>`;
 
-export function createRunner({ theme = MARS, audio, calm, onHud, onEnd, onCaption }) {
+export function createRunner({ renderer, theme = MARS, audio, calm, onHud, onEnd, onCaption, onCinematic }) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .1, 520);
   const fogColor = new THREE.Color(theme.fog); scene.fog = new THREE.Fog(theme.fog, 22, 135); scene.background = fogColor;
   const color = c => new THREE.Color(c);
 
   // --- lumină și cer ---
   const sunDir = new THREE.Vector3(.2, .13, -1).normalize();
-  const sun = new THREE.DirectionalLight(theme.light, 3.1); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.002; sun.shadow.normalBias = .04;
+  const sun = new THREE.DirectionalLight(theme.light, 3.6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.002; sun.shadow.normalBias = .04;
   Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 26, bottom: -16, near: 1, far: 80 });
-  const rim = new THREE.DirectionalLight('#ffb48a', .9);
-  scene.add(sun, sun.target, rim, rim.target, new THREE.HemisphereLight('#dba487', '#5a2a18', 1.3));
+  const rim = new THREE.DirectionalLight('#ff9a5e', 1.1);
+  scene.add(sun, sun.target, rim, rim.target, new THREE.HemisphereLight(theme.ambient, theme.bounce, 1.35));
   const sky = new THREE.Mesh(new THREE.SphereGeometry(450, 40, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { horizon: { value: fogColor }, top: { value: color(theme.skyTop) }, sunColor: { value: color(theme.sun) }, sunDir: { value: sunDir }, time: { value: 0 }, storm: { value: 0 }, bolt: { value: 0 } },
@@ -54,7 +55,7 @@ export function createRunner({ theme = MARS, audio, calm, onHud, onEnd, onCaptio
       void main() { vec3 d = normalize(vDir); float h = max(0.0, d.y);
         vec3 c = mix(horizon, top, smoothstep(0.0, 0.62, h));
         vec2 q = d.xz / (h + 0.22) * 1.3; float cloud = fbm(q + vec2(time * 0.05, time * 0.13) + fbm(q * 1.7 - time * 0.04));
-        c = mix(c, horizon * 1.5, smoothstep(0.42, 0.8, cloud) * (0.35 + storm * 0.5) * smoothstep(0.0, 0.12, h));
+        c = mix(c, horizon * vec3(1.9, 1.35, 1.5), smoothstep(0.42, 0.8, cloud) * (0.35 + storm * 0.5) * smoothstep(0.0, 0.12, h));
         c *= 1.0 - smoothstep(0.5, 0.2, cloud) * storm * 0.5 * smoothstep(0.02, 0.3, h);
         c += vec3(1.0, 0.75, 0.6) * bolt * smoothstep(0.4, 0.75, cloud) * 0.8;
         float s = max(0.0, dot(d, sunDir)); float veil = 1.0 - storm * 0.55;
@@ -96,7 +97,7 @@ export function createRunner({ theme = MARS, audio, calm, onHud, onEnd, onCaptio
     const mesa = smooth(noise3(x * .035 + 40, 1, z * .03), .42, .56) * smooth(a, 11, 24), top = 9 + noise3(x * .05, 6, z * .05) * 16;
     return dunes + mesa * top + smooth(a, 40, 100) * 10;
   };
-  const cliff = color(theme.cliff), sand = color(theme.ground), tmpC = new THREE.Color(), tmpC2 = color('#cbb8a6');
+  const cliff = color(theme.cliff), sand = color(theme.ground), strata = theme.strata.map(color), pale = color('#d8b49a'), tmpC = new THREE.Color(), tmpC2 = new THREE.Color();
   const chunks = [];
   for (let c = 0; c < CHUNKS; c++) for (const side of [-1, 1]) {
     const geo = new THREE.PlaneGeometry(1, 1, COLS.length - 1, ZN);
@@ -108,10 +109,59 @@ export function createRunner({ theme = MARS, audio, calm, onHud, onEnd, onCaptio
     for (let r = 0; r <= ZN; r++) for (let c = 0; c < W; c++) {
       const i = r * W + c, x = ch.side * (ch.side > 0 ? COLS[c] : COLS[W - 1 - c]), z = -(idx * CHUNK) - CHUNK + (r / ZN) * CHUNK, y = heightAt(x, z);
       p.setXYZ(i, x, y, z); uv.setXY(i, x / 5, (z + y) / 5);
-      const band = .75 + .35 * noise3(3, y * .9, 1); tmpC.copy(sand).lerp(cliff, smooth(y, 1.5, 5)).multiplyScalar(y > 2 ? band : 1); col.setXYZ(i, tmpC.r, tmpC.g, tmpC.b);
+      const band = .75 + .35 * noise3(3, y * .9, 1); tmpC.copy(sand);
+      if (y > 1.2) { const u = (y * .62 + noise3(x * .06, 2, z * .06) * 3.5) % strata.length, k = u | 0; tmpC2.copy(strata[k]).lerp(strata[(k + 1) % strata.length], smooth(u - k, .55, 1)).lerp(cliff, .25); tmpC.lerp(tmpC2, smooth(y, 1.2, 3.5)).multiplyScalar(band); }
+      else tmpC.lerp(strata[1], noise3(x * .12, 4, z * .12) ** 2 * 1.1); col.setXYZ(i, tmpC.r, tmpC.g, tmpC.b);
     }
     p.needsUpdate = uv.needsUpdate = col.needsUpdate = true;
   }
+
+  // Lava curge pe munți: vine luminoase care coboară pe pante, plus crăpături aprinse în câmpie.
+  const landTime = { value: 0 };
+  landMat.onBeforeCompile = sh => {
+    sh.uniforms.lavaTime = landTime; sh.uniforms.lavaHot = { value: color(theme.lava) };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLand; uniform float lavaTime; uniform vec3 lavaHot; ${NOISE}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float high = smoothstep(1.2, 5.0, vLand.y);
+        float wander = fbm(vec2(vLand.z * 0.07, vLand.y * 0.13)) * 9.0 + n2(vec2(vLand.z * 0.5, vLand.y * 0.6)) * 0.9;
+        float vein = abs(fract((vLand.z + wander) / 15.0) - 0.5) * 15.0;
+        float wide = mix(0.95, 0.35, smoothstep(3.0, 20.0, vLand.y)) * (0.45 + n2(vec2(floor((vLand.z + wander) / 15.0) * 3.7, 2.0)) * 1.1);
+        float river = high * smoothstep(wide, wide * 0.35, vein), halo = high * smoothstep(wide * 5.0, 0.0, vein);
+        float flow = fbm(vec2(vLand.z * 1.1 + wander, vLand.y * 0.55 + lavaTime * 1.5));
+        float crack = abs(fbm(vLand.xz * 0.22) - 0.5);
+        float plain = (1.0 - high) * smoothstep(0.013, 0.003, crack) * smoothstep(0.45, 0.62, n2(vLand.xz * 0.07 + 5.0)) * smoothstep(3.4, 5.0, abs(vLand.x));
+        diffuseColor.rgb *= 1.0 - max(river, plain) * 0.9;
+        totalEmissiveRadiance += lavaHot * (river * (0.7 + 3.2 * smoothstep(0.32, 0.68, flow)) + halo * halo * 0.2 + plain * (1.2 + 0.7 * sin(lavaTime * 1.7 + vLand.z * 0.3)))
+          + vec3(1.0, 0.7, 0.25) * river * smoothstep(0.55, 0.78, flow) * 2.2;`);
+  };
+
+  // --- vulcanul de la orizont ---
+  const volcano = new THREE.Group(), lavaU = { time: landTime, hot: { value: color(theme.lava) }, horizon: { value: fogColor }, top: { value: color(theme.skyTop) } };
+  const coneGeo = new THREE.CylinderGeometry(13, 120, 105, 72, 22, true), cp = coneGeo.attributes.position;
+  for (let i = 0; i < cp.count; i++) {
+    const x = cp.getX(i), y = cp.getY(i), z = cp.getZ(i), t = (y + 52.5) / 105, a = Math.atan2(z, x), k = (1 - .32 * Math.sin(t * Math.PI)) * (.9 + .2 * noise3(Math.cos(a) * 3 + 9, t * 3, Math.sin(a) * 3));
+    cp.setXYZ(i, x * k, y + (t > .99 ? noise3(Math.cos(a) * 3, 1, Math.sin(a) * 3) * 8 - 4 : 0), z * k);
+  }
+  volcano.add(new THREE.Mesh(coneGeo, new THREE.ShaderMaterial({ uniforms: lavaU, side: THREE.DoubleSide,
+    vertexShader: 'varying vec3 vP; varying vec2 vU; void main() { vP = position; vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float time; uniform vec3 hot, horizon, top; varying vec3 vP; varying vec2 vU; ${NOISE}
+      void main() { float h = vU.y; float a = vU.x * 24.0 + fbm(vec2(vU.x * 60.0, h * 7.0)) * 2.4;
+        float id = floor(a), v = abs(fract(a) - 0.5); float reach = 1.0 - h2(vec2(id, 4.0)) * 0.85, w = 0.05 + 0.13 * h2(vec2(id, 9.0));
+        float river = smoothstep(w, w * 0.3, v) * smoothstep(reach - 0.25, reach + 0.05, h + 0.25) + smoothstep(0.965, 1.0, h);
+        vec3 rock = mix(horizon * 0.95, mix(horizon, top, 0.75) * 0.55, smoothstep(0.05, 0.75, h)) * (0.8 + 0.4 * fbm(vec2(vU.x * 90.0, h * 9.0)));
+        float flow = fbm(vec2(a * 2.0, h * 26.0 + time * 0.9));
+        gl_FragColor = vec4(rock + hot * river * (0.8 + 2.6 * flow) + hot * smoothstep(0.7, 1.0, h) * 0.18, 1.0); ${OUT} }` })));
+  const plume = new THREE.Mesh(new THREE.PlaneGeometry(150, 130), new THREE.ShaderMaterial({ uniforms: lavaU, transparent: true, depthWrite: false,
+    vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float time; uniform vec3 hot, horizon, top; varying vec2 vU; ${NOISE}
+      void main() { float h = vU.y, lean = h * h * 0.2, x = vU.x - 0.42 - lean, spread = 0.055 + h * 0.2;
+        float n = fbm(vec2(x * 9.0, h * 6.0 - time * 0.35) + fbm(vec2(x * 14.0, h * 9.0 - time * 0.5)));
+        float body = smoothstep(spread, spread * 0.2, abs(x) + (n - 0.5) * 0.16) * smoothstep(1.0, 0.55, h);
+        vec3 c = mix(top * 0.7, horizon * 1.25, n) + hot * smoothstep(0.42, 0.0, h) * (0.5 + n * 1.6);
+        float jet = smoothstep(0.035 + h * 0.05, 0.0, abs(x + (n2(vec2(h * 12.0 - time * 3.0, 1.0)) - 0.5) * 0.06)) * smoothstep(0.34, 0.02, h - 0.12 * n2(vec2(time * 1.3, 2.0)));
+        gl_FragColor = vec4(c + (hot * 3.5 + vec3(1.2, 0.8, 0.2)) * jet, clamp(body * 0.85 + jet, 0.0, 1.0) * smoothstep(0.0, 0.03, h)); ${OUT} }` }));
+  plume.position.set(12, 112, 2); volcano.add(plume); volcano.traverse(o => { o.frustumCulled = false; }); volcano.scale.setScalar(.42); scene.add(volcano);
 
   // --- praful purtat de vânt ---
   const windGeo = new THREE.BufferGeometry(), wn = 420, wp = new Float32Array(wn * 6);
@@ -129,7 +179,7 @@ export function createRunner({ theme = MARS, audio, calm, onHud, onEnd, onCaptio
 
   // --- roci, turnuri, meteoriți ---
   const rockMat = new THREE.MeshStandardMaterial({ color: theme.rock, roughness: 1, flatShading: true });
-  const hotMat = new THREE.MeshStandardMaterial({ color: '#3a1408', emissive: theme.lava, emissiveIntensity: .75, roughness: 1, flatShading: true });
+  const hotMat = new THREE.MeshStandardMaterial({ color: '#3a1408', emissive: theme.lava, emissiveIntensity: .42, roughness: 1, flatShading: true });
   const rockGeos = [1, 2, 3, 4].map(s => rockGeometry(s * 11)), fx = createFx(scene, { ...theme, rock: rockMat });
   const mesh = (mat, x, y, z, sx, sy = sx, sz = sx) => {
     const m = new THREE.Mesh(pick(rockGeos), mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.y = Math.random() * 6; m.castShadow = m.receiveShadow = true; return m;
@@ -154,25 +204,25 @@ export function createRunner({ theme = MARS, audio, calm, onHud, onEnd, onCaptio
   child.root.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
 
   // --- starea jocului ---
-  const s = {}; let events = [], decor = [], falling = [], gaps = new Map(), time = 0, aspect = 1;
+  const s = {}; let events = [], decor = [], falling = [], jets = [], gaps = new Map(), time = 0, aspect = 1;
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3(), dummy = new THREE.Object3D();
   const progress = () => clamp(s.d / LENGTH, 0, 1), speedAt = d => 11 + 7.5 * clamp(d / LENGTH, 0, 1);
   const hud = () => onHud?.({ lives: s.lives, progress: progress() });
 
   function reset() {
     for (const e of [...events, ...decor]) for (const m of e.meshes) scene.remove(m);
-    falling.forEach(f => scene.remove(f.m)); events = []; decor = []; falling = []; gaps = new Map(); fx.clear();
+    falling.forEach(f => scene.remove(f.m)); events = []; decor = []; falling = []; jets = []; gaps = new Map(); fx.clear();
     Object.assign(s, { mode: 'run', d: 0, x: 0, lane: 1, y: 0, vy: 0, air: false, want: 0, lives: LIVES, safe: 0, slow: 0, speed: 0, clock: 0, t: 0,
-      nextEvent: 51, nextDecor: 14, sky: 2, last: '', repeat: 0, bolt: 0, told: false });
+      nextEvent: 51, nextDecor: 14, sky: 2, last: '', repeat: 0, bolt: 0, told: false, pain: 0, geyser: 2, wide: null });
     rows.forEach(r => { r.idx = -1; }); child.root.visible = true; child.root.rotation.set(0, 0, 0);
-    camPos.set(0, 5.5, 11); camLook.set(0, 1, -4); layout(); audio.run(0); hud();
+    camPos.set(3.4, .7, -7.5); camLook.set(0, 1.3, 0); layout(); audio.run(0); hud();
   }
 
   function setRow(row, idx) {
     row.idx = idx; const mask = gaps.get(idx) || 0;
     row.s.forEach((q, l) => Object.assign(q, { state: 0, y: R(.03), vy: 0, rx: 0, rz: 0, wx: 0, wz: 0, t: 0, gap: !!(mask >> l & 1), delay: .35 + Math.random() * 1.1,
       shade: .78 + Math.random() * .35 }));
-    row.s.forEach((q, l) => slabs.setColorAt((idx % ROWS) * 3 + l, tmpC.set(theme.ground).lerp(tmpC2, .3).multiplyScalar(q.shade * 1.3)));
+    row.s.forEach((q, l) => slabs.setColorAt((idx % ROWS) * 3 + l, tmpC.set(theme.ground).lerp(pale, .4).multiplyScalar(q.shade * 1.3)));
     if (slabs.instanceColor) slabs.instanceColor.needsUpdate = true;
   }
   function drop(q, kick = 0) { if (q.state < 2) Object.assign(q, { state: 2, vy: kick, wx: R(1.6), wz: R(1.6) }); }
@@ -215,7 +265,7 @@ export function createRunner({ theme = MARS, audio, calm, onHud, onEnd, onCaptio
   }
 
   function hurt() {
-    s.lives--; s.safe = 1.7; s.slow = .3; s.speed *= .55; fx.shake = 1; audio.hit(); hud(); navigator.vibrate?.(80);
+    s.lives--; s.pain = 1; s.safe = 1.7; s.slow = .3; s.speed *= .55; fx.shake = 1; audio.hit(); hud(); navigator.vibrate?.(80);
     if (s.lives <= 0) { s.mode = 'dead'; s.t = 0; s.vy = 6; for (const r of rows) if (Math.abs(r.idx * ROW - s.d) < 16) r.s.forEach(q => drop(q, Math.random() * 3)); fx.blast(s.x, 0, -s.d, 1.6, 1); audio.boom(.9); }
   }
   function breakRock(e, m) { fx.blast(m.position.x, .6, m.position.z, 1.1, .9); scene.remove(m); e.meshes.splice(e.meshes.indexOf(m), 1); }
@@ -324,6 +374,9 @@ export function createRunner({ theme = MARS, audio, calm, onHud, onEnd, onCaptio
     if (s.mode === 'finish') { wantPos.set(3.0, 1.5, -LENGTH + 1); wantLook.set(0, 1.5, Math.max(-LENGTH + 9, -s.d + 3)); }
     else if (s.mode === 'dead') { wantPos.set(s.x * .5, 5.5, -s.d + 6); wantLook.set(s.x, -1, -s.d - 2); }
     else { wantPos.set(s.x * .62, 4.3 + s.y * .18, -s.d + (tall ? 7.6 : 7)); wantLook.set(s.x * .75, .8 + s.y * .15, -s.d - 4.5); }
+    // Intrarea: camera pornește din fața copilului și se rotește în spatele lui.
+    const intro = s.mode === 'run' && !calm ? 1 - smooth(s.clock, .5, 2.7) : 0;
+    if (intro > 0) { const a = intro * 2.5, r = lerp(7, 4.2, intro); wantPos.set(s.x + Math.sin(a) * r, lerp(4.3, .75, intro), -s.d + Math.cos(a) * r); wantLook.set(s.x, lerp(.8, 1.35, intro), -s.d - 4.5 * (1 - intro)); camPos.copy(wantPos); camLook.copy(wantLook); }
     const kz = s.mode === 'run' ? 11 : 3; camPos.x = damp(camPos.x, wantPos.x, 7, dt); camPos.y = damp(camPos.y, wantPos.y, 5, dt); camPos.z = damp(camPos.z, wantPos.z, kz, dt);
     camLook.x = damp(camLook.x, wantLook.x, 7, dt); camLook.y = damp(camLook.y, wantLook.y, 5, dt); camLook.z = damp(camLook.z, wantLook.z, kz, dt);
     camera.position.copy(camPos); camera.lookAt(camLook);
@@ -334,9 +387,18 @@ export function createRunner({ theme = MARS, audio, calm, onHud, onEnd, onCaptio
     sun.target.position.set(0, 0, z - 6); sun.position.set(9, 24, z - 26); rim.target.position.set(0, 1, z); rim.position.set(-6, 7, z + 12);
     sky.material.uniforms.time.value = lava.material.uniforms.time.value = time; sky.material.uniforms.storm.value = wind.material.uniforms.storm.value = storm; sky.material.uniforms.bolt.value = s.bolt;
     wind.material.uniforms.eye.value.copy(camPos); wind.material.uniforms.flow.value = time; scene.fog.far = lerp(140, 100, storm); audio.run(s.mode === 'dead' ? 0 : p); hud();
+    landTime.value = time; volcano.position.set(-62, 16, z - 330); s.pain = Math.max(0, s.pain - real * 1.8);
+    // Scântei care plutesc în aer și gheizere de lavă pe marginea drumului.
+    if (Math.random() < dt * 34) fx.ember(R(11), Math.random() * 3, z - 4 - Math.random() * 26);
+    s.geyser -= dt; if (s.geyser <= 0) { s.geyser = lerp(2.4, 1.1, p) + Math.random(); jets.push({ x: pick([-1, 1]) * (5.5 + Math.random() * 7), z: z - 24 - Math.random() * 16, t: 1.3 }); audio.boom(.18); }
+    for (let i = jets.length - 1; i >= 0; i--) { const j = jets[i]; j.t -= dt; fx.jet(j.x, heightAt(j.x, j.z), j.z, Math.min(1, j.t * 2)); if (j.t <= 0) jets.splice(i, 1); }
+    const wide = s.mode === 'finish' || (s.mode === 'run' && s.clock < 2.5 && !calm); if (wide !== s.wide) { s.wide = wide; onCinematic?.(wide); }
   }
+  const cinema = createCinema(renderer, scene, camera, sunDir);
 
   return { scene, camera, reset, step, input, state: s, get events() { return events; }, gaps,
     get upcoming() { return { events, gaps }; },
-    resize(w, h, pixels) { aspect = w / h; camera.aspect = aspect; camera.updateProjectionMatrix(); fx.setScale(pixels, aspect < .8 ? 78 : 63); } };
+    // Pe dispozitive lente se renunță la efectele de film.
+    render(quality) { if (quality > .9) cinema.render({ time, hit: s.pain, storm: smooth(progress(), .2, .85) }); else renderer.render(scene, camera); },
+    resize(w, h, pixels) { cinema.resize(w, h); aspect = w / h; camera.aspect = aspect; camera.updateProjectionMatrix(); fx.setScale(pixels, aspect < .8 ? 78 : 63); } };
 }

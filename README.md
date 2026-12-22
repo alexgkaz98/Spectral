@@ -13,6 +13,7 @@ Un joc în browser: un copil merge pe un coridor întunecat, iar în spatele fie
 - `js/world.js`: coridorul și ușile
 - `js/child.js`: copilul
 - `js/runner.js`: nivelul de alergare (Marte)
+- `js/cinema.js`: strălucire, raze de soare, culori de film
 - `js/fx.js`: praf, scântei, explozii
 - `js/planets.js`: planetele, culorile și desenele lor
 - `js/audio.js`: muzica și sunetele, generate din cod

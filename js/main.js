@@ -32,7 +32,7 @@ function caption(text, seconds = 4) {
   clearTimeout(caption.t); caption.t = setTimeout(() => $('caption').classList.remove('on'), seconds * 1000);
 }
 function setState(s) {
-  game.state = s;
+  game.state = s; document.body.classList.toggle('running', ['run', 'result', 'pause'].includes(s)); if (s !== 'run') document.body.classList.remove('film');
   if (s === 'focus') $('enter').textContent = wins.has(game.door.id) ? 'Intră din nou' : 'Intră';
   $('choice').hidden = s !== 'focus'; $('pad').hidden = !touch || s !== 'walk'; $('mute').hidden = s === 'title';
   $('planet').hidden = s !== 'planet'; $('result').hidden = s !== 'result' && s !== 'pause'; $('hud').hidden = s !== 'run';
@@ -71,7 +71,7 @@ const wins = new Set(); try { JSON.parse(localStorage.getItem('spectral-wins') |
 function startRun() {
   if (!runner) {
     renderer.shadowMap.enabled = true;
-    runner = createRunner({ audio, calm, onCaption: caption, onEnd: endRun, onHud(h) {
+    runner = createRunner({ renderer, audio, calm, onCinematic: on => document.body.classList.toggle('film', on), onCaption: caption, onEnd: endRun, onHud(h) {
       $('track').firstElementChild.style.transform = `scaleX(${h.progress})`;
       if (h.lives !== lives) { lives = h.lives; $('lives').setAttribute('aria-label', `${lives} vieți`); [...$('lives').children].forEach((el, i) => el.classList.toggle('lost', i >= lives)); $('track').setAttribute('aria-valuenow', Math.round(h.progress * 100)); }
     } });
@@ -210,7 +210,7 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 const inRun = () => ['run', 'result', 'pause'].includes(game.state);
-const draw = () => (inRun() ? renderer.render(runner.scene, runner.camera) : renderer.render(scene, camera));
+const draw = () => (inRun() ? runner.render(quality) : renderer.render(scene, camera));
 let last = performance.now(), slow = 0;
 renderer.setAnimationLoop(now => {
   const dt = Math.min(.05, (now - last) / 1000); last = now;

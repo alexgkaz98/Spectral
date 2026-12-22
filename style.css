@@ -54,3 +54,10 @@ button.main:disabled { opacity: .5; cursor: default; }
 #result { background: rgba(5,3,3,.66); }
 #result .row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 #result button { margin: 14px 0; }
+.running #vignette { display: none; }
+.bar { position: fixed; left: 0; right: 0; top: 0; height: 9vh; background: #000; transform: translateY(-101%); transition: transform .8s ease; pointer-events: none; }
+.bar.low { top: auto; bottom: 0; transform: translateY(101%); }
+.film .bar { transform: none; }
+.film #hud, .film #mute { opacity: 0; }
+#hud, #mute { transition: opacity .6s; }
+.film #caption { bottom: calc(9vh + 14px); }
