@@ -24,7 +24,7 @@ function iceTextures() {
 const rimmed = (mat, tint, power = 1) => {
   const rim = { value: color(tint).multiplyScalar(power) };
   mat.onBeforeCompile = sh => { sh.uniforms.rimTint = rim; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 rimTint;')
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += rimTint * pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.5);'); };
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += rimTint * pow(clamp(1.0 - abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 2.5);'); };
   mat.customProgramCacheKey = () => 'rim'; return mat;
 };
 // Un mănunchi de cristale cu șase fețe.
@@ -109,7 +109,7 @@ export function createSaturn(kit) {
   const beamGeo = new THREE.CylinderGeometry(.13, .13, 5.9, 10).rotateZ(Math.PI / 2), beamMat = new THREE.MeshBasicMaterial({ color: color(theme.wave).multiplyScalar(3.2) });
   const haloGeo = new THREE.PlaneGeometry(6.4, 1.7), haloMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { tint: { value: color(theme.wave) }, time },
     vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 tint; uniform float time; varying vec2 vU; void main() { float y = abs(vU.y - 0.5) * 2.0; gl_FragColor = vec4(tint * pow(1.0 - y, 2.5) * (0.9 + 0.25 * sin(vU.x * 40.0 + time * 20.0)) * smoothstep(0.0, 0.06, vU.x) * smoothstep(1.0, 0.94, vU.x), 1.0); ${OUT} }` });
+    fragmentShader: `uniform vec3 tint; uniform float time; varying vec2 vU; void main() { float y = abs(vU.y - 0.5) * 2.0; gl_FragColor = vec4(tint * pow(max(0.0, 1.0 - y), 2.5) * (0.9 + 0.25 * sin(vU.x * 40.0 + time * 20.0)) * smoothstep(0.0, 0.06, vU.x) * smoothstep(1.0, 0.94, vU.x), 1.0); ${OUT} }` });
   const markGeo = new THREE.PlaneGeometry(1.7, 5).rotateX(-Math.PI / 2), markMat = new THREE.MeshBasicMaterial({ color: color('#b58cff').multiplyScalar(2), transparent: true, opacity: 0, depthWrite: false });
   const boltGeo = new THREE.PlaneGeometry(3, 34).translate(0, 17, 0), boltMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { noiseMap, time },
     vertexShader: 'varying vec2 vU; varying float vS; void main() { vU = uv; vS = modelMatrix[3].x; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
