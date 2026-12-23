@@ -9,8 +9,8 @@ import { R, clamp, color, damp, lerp, pick, smooth } from './noise.js';
 const WORLDS = { marte: createMars, saturn: createSaturn };
 export const LEVELS = [
   // first = metrii până la primul obstacol, space = pauza dintre obstacole, burst = cât de des vin în serie
-  { name: 'Ușor', speed: .82, space: 1.4, first: 50, burst: 0, hard: p => p * .75 },
-  { name: 'Mediu', speed: 1, space: .88, first: 40, burst: .35, hard: p => .2 + p * .8 },
+  { name: 'Ușor', speed: .94, space: 1.22, first: 50, burst: 0, hard: p => p * .75 },
+  { name: 'Mediu', speed: 1.05, space: .84, first: 40, burst: .35, hard: p => .2 + p * .8 },
   { name: 'Greu', speed: 1.18, space: .66, first: 36, burst: .5, hard: p => .42 + p * .6 },
 ];
 const LENGTH = 950, LANE = 1.95, ROW = 3, ROWS = 46, LIVES = 3;
