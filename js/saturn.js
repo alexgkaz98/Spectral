@@ -75,7 +75,7 @@ export function createSaturn(kit) {
         vec3 c = mix(vec3(0.24, 0.09, 0.1), vec3(0.78, 0.36, 0.13), smoothstep(0.28, 0.5, n)); c = mix(c, vec3(1.0, 0.78, 0.46), smoothstep(0.48, 0.72, n));
         c *= (0.85 + lit) * 0.6; float glow = exp(-dot(vW.xz - strike.xy, vW.xz - strike.xy) / 260.0) * strike.z; c += vec3(0.65, 0.8, 1.4) * glow * (0.5 + n * 1.6);
         gl_FragColor = vec4(mix(max(c, 0.0), horizon, smoothstep(50.0, 300.0, vD)), 1.0); ${OUT} }` }));
-  clouds.rotation.x = -Math.PI / 2; clouds.position.y = CLOUDS; clouds.frustumCulled = false; scene.add(clouds);
+  clouds.rotation.x = -Math.PI / 2; clouds.position.y = CLOUDS; clouds.frustumCulled = false; clouds.renderOrder = .9; scene.add(clouds);
 
   // --- inelele prin care aleargă copilul ---
   const eyeZ = { value: 0 };
@@ -133,20 +133,20 @@ export function createSaturn(kit) {
     },
     // Undă de lumină care vine pe toată lățimea: se sare.
     wave: {
-      jump: true, lead: .6,
+      jump: true, early: 2.3, vel: 9,
       spawn(e, z) { e.halo = add(e, new THREE.Mesh(haloGeo, haloMat)); e.beam = add(e, new THREE.Mesh(beamGeo, beamMat)); e.halo.position.set(0, .45, z); e.beam.position.set(0, .45, z); },
       update(e, dt, ahead) {
-        if (!e.state && ahead < s.speed * 2.3) { e.state = 1; e.vel = 9 * kit.pace; audio.whoosh(.3); }
+        if (!e.state && ahead < s.speed * this.early) { e.state = 1; e.vel = this.vel * kit.pace; audio.whoosh(.3); }
         e.halo.position.z = e.beam.position.z = -e.d; if (e.state && ahead > -2 && Math.random() < dt * 40) fx.sparks(R(2.8), .4, -e.d, 1, .35);
       },
       hit(e, ahead) { if (Math.abs(ahead) > .6 || s.y > .72) return false; fx.sparks(s.x, .5, -e.d, 26, 1); return true; },
     },
     // Bolovan de gheață care se rostogolește pe o bandă.
     roller: {
-      lanes: 1, lead: .5,
+      lanes: 1, early: 2.6, vel: 8,
       spawn(e, z) { const m = add(e, new THREE.Mesh(chunkGeos[0], iceMat), e.lanes[0]); m.position.set(laneX(e.lanes[0]), .92, z); m.scale.setScalar(1.05); m.castShadow = true; const core = new THREE.Mesh(spikes[0].geo, hazardMat); core.scale.setScalar(.95); core.position.y = -.2; m.add(core); },
       update(e, dt, ahead) {
-        const m = e.meshes[0]; if (!m) return; if (!e.state && ahead < s.speed * 2.6) { e.state = 1; e.vel = 8 * kit.pace; audio.boom(.3); }
+        const m = e.meshes[0]; if (!m) return; if (!e.state && ahead < s.speed * this.early) { e.state = 1; e.vel = this.vel * kit.pace; audio.boom(.3); }
         m.position.z = -e.d; m.rotation.x += e.vel * dt * 1.1; m.position.y = .92 + Math.abs(Math.sin(e.d * .8)) * .12; if (e.state && ahead > 0 && Math.random() < dt * 14) fx.dust(m.position.x, .1, m.position.z - .8, 1, .7);
       },
       hit(e, ahead) { const m = laneHit(e, ahead, 1.05, 1.5); if (m) smash(e, m); return !!m; },
