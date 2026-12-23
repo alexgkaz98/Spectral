@@ -126,10 +126,10 @@ export function createRunner({ renderer, planet, light = false, audio, calm, onH
     s.lives--; s.streak = 0; s.pain = 1; s.safe = 1.7; s.slow = .3; s.speed *= .55; fx.shake = 1; audio.hit(); hud(); navigator.vibrate?.(80);
     if (s.lives <= 0) { s.mode = 'dead'; s.t = 0; s.vy = 6; for (const r of rows) if (Math.abs(r.idx * ROW - s.d) < 16) r.s.forEach(q => drop(q, Math.random() * 3)); fx.blast(s.x, 0, -s.d, 1.6, 1); audio.boom(.9); }
   }
-  // Un obstacol evitat în ultima clipă e răsplătit cu scântei și o notă care urcă la fiecare reușită.
+  // Un obstacol evitat în ultima clipă e răsplătit cu scântei, tot mai multe la fiecare reușită.
   function dodged() {
     if (s.clock - s.moved > .75) return;
-    s.streak++; audio.dodge(s.streak); fx.sparks(s.x, .9 + s.y, -s.d - .4, Math.min(22, 7 + s.streak * 2), .55);
+    s.streak++; fx.sparks(s.x, .9 + s.y, -s.d - .4, Math.min(22, 7 + s.streak * 2), .55);
   }
   function updateEvents(dt) {
     while (s.nextEvent < s.d + 118 && s.nextEvent < LENGTH - 58) spawnEvent();

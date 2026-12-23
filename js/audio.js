@@ -115,8 +115,6 @@ export function createAudio() {
     },
     boom(v = .5) { if (ctx) { const t = ctx.currentTime; thump(t, v, 80, 24, 1.1); hiss(t, 1.3, v * .8, 1100, 'lowpass', 60); } },
     crack() { if (ctx) for (let i = 0; i < 4; i++) hiss(ctx.currentTime + i * .05 + Math.random() * .03, .07, .22, 1500 + Math.random() * 1500, 'bandpass'); },
-    // Notă scurtă, tot mai înaltă cu fiecare obstacol evitat la limită.
-    dodge(n) { if (ctx) { const scale = [0, 2, 4, 7, 9], k = Math.min(n - 1, 11), m = 74 + scale[k % 5] + 12 * Math.floor(k / 5); tone(hz(m), ctx.currentTime, .3, .09, .005); tone(hz(m + 7), ctx.currentTime + .06, .35, .06, .005); } },
     jump() { if (ctx) hiss(ctx.currentTime, .22, .12, 500, 'bandpass', 1800); },
     hit() { if (ctx) { thump(ctx.currentTime, .8, 190, 34, .5); hiss(ctx.currentTime, .4, .5, 2600, 'lowpass', 200); } },
     whoosh(v = 1) { if (ctx) { hiss(ctx.currentTime, 1.9 * Math.sqrt(v), .5 * v, 180, 'lowpass', 5200); tone(hz(26), ctx.currentTime, 3 * v, .4 * v, .3 * v); } },
