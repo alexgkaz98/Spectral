@@ -8,9 +8,9 @@ import { R, clamp, color, damp, lerp, pick, smooth } from './noise.js';
 // Motorul de alergare, comun tuturor planetelor. Decorul și obstacolele vin din fișierul fiecărei planete.
 const WORLDS = { marte: createMars, saturn: createSaturn };
 export const LEVELS = [
-  { name: 'Ușor', note: 'Mai lent', speed: .8, space: 1.35, hard: p => p * .7 },
-  { name: 'Mediu', note: 'Echilibrat', speed: 1, space: 1, hard: p => p },
-  { name: 'Greu', note: 'Rapid și dens', speed: 1.18, space: .84, hard: p => .25 + p * .8 },
+  { name: 'Ușor', speed: .8, space: 1.35, hard: p => p * .7 },
+  { name: 'Mediu', speed: 1, space: 1, hard: p => p },
+  { name: 'Greu', speed: 1.18, space: .84, hard: p => .25 + p * .8 },
 ];
 const LENGTH = 950, LANE = 1.95, ROW = 3, ROWS = 46, LIVES = 3;
 

@@ -75,11 +75,11 @@ let level = Math.min(2, Math.max(0, load('spectral-level', 1) | 0));
 function setLevel(l) { level = l; save('spectral-level', l); }
 
 for (const id of ['doorLevels', 'resultLevels']) {
-  $(id).innerHTML = LEVELS.map((l, i) => `<button data-level="${i}"><i><u></u></i><b>${l.name}</b><small></small></button>`).join('');
+  $(id).innerHTML = LEVELS.map((l, i) => `<button data-level="${i}"><i><u></u></i><b>${l.name}</b></button>`).join('');
   $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) chooseLevel(+b.dataset.level); });
 }
 function showLevels(id) {
-  for (const b of $(id).children) { const l = +b.dataset.level; b.setAttribute('aria-pressed', l === level); b.querySelector('small').textContent = wins.has(`${game.door.id}:${l}`) ? '✓ Trecut' : LEVELS[l].note; }
+  for (const b of $(id).children) { const l = +b.dataset.level; b.setAttribute('aria-pressed', l === level); const won = wins.has(`${game.door.id}:${l}`); b.classList.toggle('won', won); b.setAttribute('aria-label', LEVELS[l].name + (won ? ', terminat' : '')); }
 }
 // La ușă, o apăsare pornește nivelul. După ce pierzi, doar schimbă alegerea, iar butonul mare pornește.
 function chooseLevel(l) {

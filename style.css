@@ -66,14 +66,13 @@ button.main:disabled { opacity: .5; cursor: default; }
 
 /* Alegerea dificultății: la ușă pornește direct, după ce pierzi doar se selectează. */
 .levels { display: flex; gap: 10px; justify-content: center; width: 100%; max-width: 460px; }
-.levels button { flex: 1 1 0; min-width: 0; min-height: 84px; padding: 10px 6px; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1.25; }
+.levels button { flex: 1 1 0; min-width: 0; min-height: 66px; padding: 10px 6px; margin: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1.25; }
 .levels b { font-weight: 500; font-size: 18px; }
-.levels small { font-size: 14px; opacity: .78; }
-.levels i { display: flex; gap: 3px; height: 6px; margin-bottom: 5px; }
+.levels .won::after { content: "✓"; position: absolute; top: 5px; right: 9px; font-size: 14px; line-height: 1; }
+.levels i { display: flex; gap: 3px; height: 6px; margin-bottom: 7px; }
 .levels i::before, .levels i::after, .levels i u { content: ""; width: 16px; height: 5px; border-radius: 3px; background: currentColor; }
 .levels [data-level="0"] i u, .levels [data-level="0"] i::after, .levels [data-level="1"] i::after { opacity: .25; }
 .levels button[aria-pressed="true"] { background: var(--glow); border-color: var(--glow); color: var(--glow-ink); }
-.levels button[aria-pressed="true"] small { opacity: .9; }
 #choice p, #retry p { margin: 0; width: 100%; text-align: center; text-shadow: 0 1px 6px #000; }
 #result #retry { width: 100%; max-width: 460px; margin-top: 10px; display: grid; gap: 10px; justify-items: center; }
 #result #retry button { margin: 0; } #result #retry p { max-width: none; }
