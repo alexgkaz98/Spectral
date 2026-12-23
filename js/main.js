@@ -3,7 +3,7 @@ import { createWorld, HALF, END } from './world.js';
 import { createChild } from './child.js';
 import { createAudio } from './audio.js';
 import { drawPlanet } from './planets.js';
-import { createRunner } from './runner.js';
+import { createRunner, LEVELS } from './runner.js';
 
 const $ = id => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -34,7 +34,7 @@ function caption(text, seconds = 4) {
 }
 function setState(s) {
   game.state = s; document.body.classList.toggle('running', ['run', 'result', 'pause'].includes(s)); if (s !== 'run') document.body.classList.remove('film');
-  if (s === 'focus') $('enter').textContent = wins.has(game.door.id) ? 'Intră din nou' : 'Intră';
+  if (s === 'focus') { const play = !!game.door.playable; $('enter').hidden = play; $('ask').hidden = $('doorLevels').hidden = !play; if (play) showLevels('doorLevels'); }
   $('choice').hidden = s !== 'focus'; $('pad').hidden = !touch || s !== 'walk'; $('mute').hidden = s === 'title';
   $('planet').hidden = s !== 'planet'; $('result').hidden = s !== 'result' && s !== 'pause'; $('hud').hidden = s !== 'run';
   audio.intensity(['planet', 'enter', 'run', 'result', 'pause'].includes(s) ? 2 : s === 'focus' ? 1 : 0);
@@ -58,7 +58,7 @@ function leaveDoor() {
 }
 function enterDoor() {
   if (game.state !== 'focus') return;
-  game.timer = 0; setState('enter'); audio.whoosh();
+  document.activeElement?.blur(); game.timer = 0; game.wait = 0; setState('enter'); audio.whoosh();
 }
 function showPlanet() {
   const d = game.door, c = $('planetArt').getContext('2d');
@@ -67,29 +67,50 @@ function showPlanet() {
 }
 
 // --- nivelul de alergare ---
-let runner = null, lives = -1;
-const wins = new Set(); try { JSON.parse(localStorage.getItem('spectral-wins') || '[]').forEach(w => wins.add(w)); } catch { /* fără salvare */ }
+let runner = null, lives = -1, shown = -1;
+const load = (key, other) => { try { return JSON.parse(localStorage.getItem(key)) ?? other; } catch { return other; } };
+const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* fără salvare */ } };
+const wins = new Set(load('spectral-wins', []).map(w => (w.includes(':') ? w : `${w}:1`))); // „marte:2” = Marte trecut pe Greu
+let level = Math.min(2, Math.max(0, load('spectral-level', 1) | 0));
+function setLevel(l) { level = l; save('spectral-level', l); }
+
+for (const id of ['doorLevels', 'resultLevels']) {
+  $(id).innerHTML = LEVELS.map((l, i) => `<button data-level="${i}"><i><u></u></i><b>${l.name}</b><small></small></button>`).join('');
+  $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) chooseLevel(+b.dataset.level); });
+}
+function showLevels(id) {
+  for (const b of $(id).children) { const l = +b.dataset.level; b.setAttribute('aria-pressed', l === level); b.querySelector('small').textContent = wins.has(`${game.door.id}:${l}`) ? '✓ Trecut' : LEVELS[l].note; }
+}
+// La ușă, o apăsare pornește nivelul. După ce pierzi, doar schimbă alegerea, iar butonul mare pornește.
+function chooseLevel(l) {
+  setLevel(l); if (game.state === 'focus') enterDoor(); else if (game.state === 'result') { showLevels('resultLevels'); againLabel(); }
+}
+function againLabel() { $('again').textContent = level === game.played ? (game.won ? 'Mai aleargă o dată' : 'Încearcă din nou') : `Joacă pe ${LEVELS[level].name}`; }
+
 function prepareRun() {
-  runner = createRunner({ renderer, light: touch, audio, calm, onCinematic: on => document.body.classList.toggle('film', on), onCaption: caption, onEnd: endRun, onHud(h) {
-    $('track').firstElementChild.style.transform = `scaleX(${h.progress})`;
-    if (h.lives !== lives) { lives = h.lives; $('lives').setAttribute('aria-label', `${lives} vieți`); [...$('lives').children].forEach((el, i) => el.classList.toggle('lost', i >= lives)); $('track').setAttribute('aria-valuenow', Math.round(h.progress * 100)); }
+  if (runner?.planet === game.door.planet) return;
+  runner?.dispose(); $('lives').innerHTML = `<span>${game.door.icon}</span>`.repeat(3); lives = shown = -1;
+  runner = createRunner({ renderer, planet: game.door.planet, light: touch, audio, calm, onCinematic: on => document.body.classList.toggle('film', on), onCaption: caption, onEnd: endRun, onHud(h) {
+    if (Math.abs(h.progress - shown) > .002) { shown = h.progress; $('track').firstElementChild.style.transform = `scaleX(${shown})`; }
+    if (h.lives !== lives) { lives = h.lives; $('lives').setAttribute('aria-label', lives === 1 ? 'o viață' : `${lives} vieți`); [...$('lives').children].forEach((el, i) => el.classList.toggle('lost', i >= lives)); $('track').setAttribute('aria-valuenow', Math.round(h.progress * 100)); }
   } });
-  resize(); runner.reset(); runner.warm(); audio.run(null);
+  resize(); runner.reset(level); runner.warm();
 }
 function startRun() {
-  document.activeElement?.blur(); runner.reset(); setState('run'); $('flash').style.opacity = 1;
+  document.activeElement?.blur(); prepareRun(); runner.reset(level); game.played = level; setState('run'); $('loading').hidden = true; $('flash').style.opacity = 1; settle = 60;
   caption(touch ? 'Glisează stânga sau dreapta ca să te ferești. Glisează în sus ca să sari.' : 'Săgețile stânga și dreapta te feresc. Săgeata sus sau spațiu te fac să sari.', 5);
 }
 function showResult(title, text, main) { $('resultTitle').textContent = title; $('resultText').textContent = text; $('again').textContent = main; $('caption').classList.remove('on'); }
 function endRun(r) {
+  const name = game.door.name, on = LEVELS[game.played].name; game.won = r.won;
   if (r.won) {
-    wins.add(game.door.id); try { localStorage.setItem('spectral-wins', JSON.stringify([...wins])); } catch { /* fără salvare */ }
-    $('flash').style.opacity = 1; showResult(`Ai scăpat de pe ${game.door.name}`, `Ai ajuns la ușă în ${Math.round(r.time)} de secunde, cu ${r.lives === 1 ? 'o viață rămasă' : r.lives + ' vieți rămase'}.`, 'Mai aleargă o dată');
-  } else showResult(`${game.door.name} te-a prins`, `Ai parcurs ${Math.round(r.progress * 100)}% din drum.`, 'Încearcă din nou');
-  audio.run(null); setState('result');
+    wins.add(`${game.door.id}:${game.played}`); save('spectral-wins', [...wins]);
+    $('flash').style.opacity = 1; showResult(`Ai scăpat de pe ${name}`, `Pe ${on}, în ${Math.round(r.time)} de secunde, cu ${r.lives === 1 ? 'o viață rămasă' : r.lives + ' vieți rămase'}.`, '');
+  } else showResult(`${name} te-a prins`, `Ai parcurs ${Math.round(r.progress * 100)}% din drum pe ${on}.`, '');
+  $('retryAsk').textContent = r.won ? 'Încearcă și altă dificultate' : 'Vrei altă dificultate?'; showLevels('resultLevels'); againLabel(); $('retry').hidden = false; audio.run(null); setState('result');
 }
-function pauseRun() { if (game.state === 'run') { showResult('Pauză', 'Planeta te așteaptă.', 'Continuă'); setState('pause'); audio.run(null); } }
-function again() { if (game.state === 'pause') { document.activeElement?.blur(); setState('run'); } else if (game.state === 'result') startRun(); }
+function pauseRun() { if (game.state === 'run') { showResult('Pauză', 'Planeta te așteaptă.', 'Continuă'); $('retry').hidden = true; setState('pause'); audio.run(null); } }
+function again() { if (game.state === 'pause') { document.activeElement?.blur(); setState('run'); settle = 30; } else if (game.state === 'result') startRun(); }
 const RUN_KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump' };
 let swipe = null; // o atingere = o singură mișcare, oricât de lung e gestul; pentru următoarea ridici degetul
 addEventListener('pointerdown', e => { if (game.state === 'run' && e.target.tagName !== 'BUTTON') swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, used: false }; });
@@ -120,6 +141,8 @@ addEventListener('keydown', e => {
     const a = RUN_KEYS[e.code]; if (a) { e.preventDefault(); if (!e.repeat) runner.input(a); return; }
     if (e.code === 'Escape' || e.code === 'KeyP') { pauseRun(); return; }
   } else if ((game.state === 'result' || game.state === 'pause') && e.target.tagName !== 'BUTTON' && e.code === 'Enter' && !e.repeat) { again(); return; }
+  const digit = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+  if (digit >= 0 && !e.repeat && (game.state === 'result' || (game.state === 'focus' && game.door.playable))) { chooseLevel(digit); return; }
   const dir = KEYS[e.code];
   if (dir) { e.preventDefault(); if (!e.repeat) press(dir); }
   else if (e.code === 'KeyM' && !e.repeat) $('mute').click();
@@ -172,7 +195,11 @@ function step(dt) {
     game.timer += dt; face = -d.side * Math.PI / 2; game.z = damp(game.z, d.z, 6, dt);
     if (game.timer > .7) game.x += d.side * SPEED * .8 * dt;
     $('flash').style.opacity = THREE.MathUtils.smoothstep(game.timer, 1.2, 2);
-    if (game.timer > 2.1) { if (d.playable) startRun(); else showPlanet(); }
+    if (game.timer > 2.1) {
+      if (!d.playable) showPlanet();
+      else if (++game.wait > 3) startRun(); // ecranul e acoperit de lumină cât se construiește planeta
+      else { $('loading').textContent = `Se pregătește ${d.name}…`; $('loading').hidden = false; }
+    }
   }
   if (game.state !== 'enter') $('flash').style.opacity = Math.max(0, $('flash').style.opacity - dt * 1.4);
 
@@ -201,24 +228,32 @@ function step(dt) {
   world.update(dt, time, calm);
 }
 
-let quality = touch ? 1.4 : 1.6;
+// Rezoluția scade în trepte dacă dispozitivul nu ține pasul; ultima treaptă renunță la efectele de film.
+const STEPS = touch ? [1.4, 1.15, .95] : [1.6, 1.25, 1];
+let quality = STEPS[0], tier = 0, settle = 60, sum = 0, frames = 0, slowBefore = 0;
 function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, quality)); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < .8 ? 70 : 58; camera.updateProjectionMatrix();
   runner?.resize(innerWidth, innerHeight, innerHeight * renderer.getPixelRatio());
 }
 addEventListener('resize', resize); resize();
-// Pregătim nivelul din timp, cât se vede „Se încarcă…”, ca să nu sacadeze la intrare.
-prepareRun();
 
 const inRun = () => ['run', 'result', 'pause'].includes(game.state);
-const draw = () => (inRun() ? runner.render(quality) : renderer.render(scene, camera));
-let last = performance.now(), slow = 0;
+const draw = () => (inRun() ? runner.render(tier < 3) : renderer.render(scene, camera));
+function watchSpeed(raw) {
+  if (settle > 0) { settle--; sum = frames = 0; return; }
+  sum += raw; if (++frames < 60) return;
+  const average = sum / frames; sum = frames = 0;
+  // Dacă ultima treaptă nu a ajutat, dispozitivul e limitat din altă parte (de exemplu economisire de baterie) și nu mai scădem.
+  if (average < .0195 || tier > 2 || (slowBefore && average > slowBefore * .93)) return;
+  slowBefore = average; tier++; quality = STEPS[Math.min(tier, 2)]; settle = 45; resize();
+}
+let last = performance.now(), smoothDt = 1 / 60;
 renderer.setAnimationLoop(now => {
-  const dt = Math.min(.05, (now - last) / 1000); last = now;
-  // Pe telefoane mai lente scădem rezoluția ca jocul să rămână fluid.
-  slow = Math.max(0, slow + (dt > .024 ? 1 : -1)); if (slow > 80 && quality > .8) { quality *= .8; slow = 0; resize(); }
-  step(dt); if (game.state !== 'planet') draw();
+  const raw = Math.min(.05, (now - last) / 1000); last = now; watchSpeed(raw);
+  // Netezim micile variații dintre cadre, ca mișcarea să fie uniformă.
+  smoothDt = raw > .04 ? raw : smoothDt + (raw - smoothDt) * .25;
+  step(smoothDt); if (game.state !== 'planet') draw();
 });
 $('start').disabled = false; $('start').textContent = 'Începe';
 

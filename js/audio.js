@@ -5,11 +5,18 @@ const CHORDS = [ // [bas, note de orgă, note pentru arpegiu] în numere MIDI
   [41, [53, 60, 64, 69], [72, 69, 76, 69, 79, 69]],
   [36, [52, 55, 60, 67], [74, 67, 76, 67, 79, 67]],
 ];
+// Saturn: acorduri mai luminoase și clopoței.
+const SATURN = [
+  [41, [57, 60, 64, 67], [76, 72, 79, 84, 79, 72]],
+  [43, [55, 59, 62, 66], [74, 71, 78, 83, 78, 71]],
+  [40, [55, 59, 64, 67], [76, 71, 79, 83, 79, 71]],
+  [45, [57, 60, 64, 71], [76, 72, 83, 88, 83, 72]],
+];
 const BEAT = .5, BEATS = 12;
 const hz = m => 440 * 2 ** ((m - 69) / 12);
 
 export function createAudio() {
-  let ctx, master, music, wet, filter, organ, noise, rumble, next = 0, beat = 0, muted = false, energy = -1;
+  let ctx, master, music, wet, filter, organ, noise, rumble, next = 0, beat = 0, muted = false, energy = -1, style = 'mars';
 
   function init() {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -50,7 +57,17 @@ export function createAudio() {
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g); g.connect(master); g.connect(wet); o.start(t); o.stop(t + dur);
   }
   // Stratul de acțiune din niveluri: tobe și un motiv grav, tot mai dense spre final.
-  function action(inBar, bass, pad) {
+  function bells(inBar, bass, pad, arp) {
+    if (inBar % 6 === 0) thump(next, .5 + energy * .15, 84, 30, .9);
+    if (energy > .3 && inBar % 3 === 2) thump(next + BEAT / 2, .24, 120, 60, .25);
+    if (energy > .55 && inBar % 2) hiss(next, .09, .05, 6500, 'highpass');
+    const n = energy > .5 ? 4 : 2;
+    for (let i = 0; i < n; i++) { const m = arp[(inBar * n + i) % 6] + (i % 2 ? 12 : 0); tone(hz(m), next + i * BEAT / n, .9, .05 - i * .006, .004); }
+    tone(hz(bass + 12), next, .42, .09 + energy * .04, .02); if (inBar % 3 === 0) pad.forEach(m => tone(hz(m), next, 1.9, .03 + energy * .03, .3, organ));
+    if (!inBar) hiss(next, 2.4, .05, 7000, 'highpass');
+  }
+  function action(inBar, bass, pad, arp) {
+    if (style === 'saturn') { bells(inBar, bass, pad, arp); return; }
     const accent = inBar % 3 === 0;
     if (accent) { thump(next, .42 + energy * .2, 105, 38, .5); hiss(next, .12, .07, 900); }
     if (energy > .3 && inBar % 3 === 2) thump(next + BEAT / 2, .3, 90, 42, .35);
@@ -64,7 +81,7 @@ export function createAudio() {
     if (ctx.state !== 'running') return;
     if (next < ctx.currentTime) next = ctx.currentTime + .05;
     while (next < ctx.currentTime + .6) {
-      const bar = Math.floor(beat / BEATS), inBar = beat % BEATS, [bass, pad, arp] = CHORDS[bar % 4];
+      const bar = Math.floor(beat / BEATS), inBar = beat % BEATS, [bass, pad, arp] = (energy >= 0 && style === 'saturn' ? SATURN : CHORDS)[bar % 4];
       if (!inBar) {
         const dur = BEAT * BEATS + 1.6;
         tone(hz(bass), next, dur, .2, 1.5); tone(hz(bass + 12), next, dur, .07, 1.8, organ);
@@ -74,7 +91,7 @@ export function createAudio() {
       const lift = Math.min(1, Math.max(energy >= 0 ? .7 : 0, (bar - 2) / 8));
       if (lift) tone(hz(arp[inBar % 6]), next, .95, .035 + .04 * lift, .03, organ);
       if (bar >= 6 && inBar % 2 === 0) tone(hz(arp[inBar % 6] + 12), next, 1.3, .018, .05);
-      if (energy >= 0) action(inBar, bass, pad);
+      if (energy >= 0) action(inBar, bass, pad, arp);
       hiss(next, .04, inBar % 2 ? .012 : .022, 3200, 'bandpass');
       next += BEAT; beat++;
     }
@@ -91,7 +108,8 @@ export function createAudio() {
     },
     step() { if (ctx) hiss(ctx.currentTime, .09, .13, 420); },
     // Progresul în nivel (0-1); null oprește stratul de acțiune.
-    run(p) {
+    run(p, name = 'mars') {
+      style = name;
       const on = p !== null; if (ctx && on && energy < 0) { beat = 0; next = ctx.currentTime + .1; }
       energy = on ? p : -1; if (ctx) rumble.gain.setTargetAtTime(on ? .12 + p * .3 : 0, ctx.currentTime, .4);
     },
@@ -99,7 +117,7 @@ export function createAudio() {
     crack() { if (ctx) for (let i = 0; i < 4; i++) hiss(ctx.currentTime + i * .05 + Math.random() * .03, .07, .22, 1500 + Math.random() * 1500, 'bandpass'); },
     jump() { if (ctx) hiss(ctx.currentTime, .22, .12, 500, 'bandpass', 1800); },
     hit() { if (ctx) { thump(ctx.currentTime, .8, 190, 34, .5); hiss(ctx.currentTime, .4, .5, 2600, 'lowpass', 200); } },
-    whoosh() { if (ctx) { hiss(ctx.currentTime, 1.9, .5, 180, 'lowpass', 5200); tone(hz(26), ctx.currentTime, 3, .4, .3); } },
+    whoosh(v = 1) { if (ctx) { hiss(ctx.currentTime, 1.9 * Math.sqrt(v), .5 * v, 180, 'lowpass', 5200); tone(hz(26), ctx.currentTime, 3 * v, .4 * v, .3 * v); } },
     powerCut() { if (ctx) { hiss(ctx.currentTime, .5, .3, 2400, 'bandpass', 200); tone(hz(29), ctx.currentTime, 2.4, .35, .02); } },
   };
 }

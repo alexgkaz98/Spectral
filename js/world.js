@@ -141,7 +141,7 @@ function buildDoor(p, halo) {
   light.position.set(0, 1.3, .55); g.add(light);
 
   return {
-    ...p, group: g, focus: 0, open: 0,
+    ...p, planet: p, group: g, focus: 0, open: 0,
     update(dt, time, focused, opening) {
       this.focus += ((focused ? 1 : 0) - this.focus) * Math.min(1, dt * 2.6);
       this.open += ((opening ? 1 : 0) - this.open) * Math.min(1, dt * 2.4);

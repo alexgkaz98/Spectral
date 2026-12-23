@@ -2,10 +2,10 @@ import * as THREE from 'three';
 
 // Copilul: pijama deschisă la culoare, păr ciufulit, ghiozdan și o lanternă mică.
 // Cu „explorer”, are cască de astronaut în loc de lanternă și aleargă cu ambele mâini.
-export function createChild({ explorer = false } = {}) {
+export function createChild({ explorer = false, cloth: suit = '#8fa0ad', pack: bagColor = '#8c2f28' } = {}) {
   const root = new THREE.Group();
   const mat = (color, roughness = .9) => new THREE.MeshStandardMaterial({ color, roughness });
-  const cloth = mat('#8fa0ad'), skin = mat('#d9a98a'), hair = mat('#2a1a12'), pack = mat('#8c2f28'), shoe = mat('#d8d2c4');
+  const cloth = mat(suit), skin = mat('#d9a98a'), hair = mat('#2a1a12'), pack = mat(bagColor), shoe = mat('#d8d2c4');
   const add = (parent, geo, m, x, y, z) => {
     const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); parent.add(o); return o;
   };

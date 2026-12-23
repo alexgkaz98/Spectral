@@ -31,7 +31,7 @@ button.main:disabled { opacity: .5; cursor: default; }
   gap: 12px; justify-content: center; padding: 0 16px; animation: rise .6s both; }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 #caption { position: fixed; left: 0; right: 0; bottom: 32px; margin: 0; padding: 0 24px;
-  text-align: center; opacity: 0; transition: opacity .8s; pointer-events: none; }
+  text-align: center; text-shadow: 0 1px 8px #000, 0 0 2px #000; opacity: 0; transition: opacity .8s; pointer-events: none; }
 #caption.on { opacity: .85; }
 #pad { position: fixed; left: 20px; right: 20px; bottom: 28px; display: flex; justify-content: space-between; }
 #pad button { min-width: 104px; min-height: 64px; }
@@ -46,10 +46,12 @@ button.main:disabled { opacity: .5; cursor: default; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 #hud { position: fixed; left: 20px; right: 150px; top: 16px; height: 44px; display: flex; align-items: center; gap: 18px; pointer-events: none; }
-#lives { display: flex; gap: 7px; }
-#lives i { width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--ink); background: var(--ink); transition: background .3s, transform .3s; }
-#lives i.lost { background: transparent; transform: scale(.7); opacity: .5; }
-#track { flex: 1; max-width: 420px; height: 5px; border-radius: 3px; background: rgba(233,228,214,.25); overflow: hidden; }
+#lives { display: flex; gap: 6px; }
+#lives span { display: block; width: 30px; height: 30px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.55)); }
+#lives svg { display: block; width: 100%; height: 100%; }
+#lives .lost { filter: grayscale(1) brightness(.55); opacity: .5; transform: scale(.78); animation: lose .7s ease-out; }
+@keyframes lose { 0% { filter: brightness(2.6); opacity: 1; transform: scale(1.7); } 45% { filter: brightness(1.6); opacity: 1; transform: scale(1.2) rotate(-24deg); } }
+#track { flex: 1; max-width: 420px; height: 5px; border-radius: 3px; background: rgba(10,8,14,.45); box-shadow: 0 0 0 1px rgba(233,228,214,.35); overflow: hidden; }
 #track b { display: block; height: 100%; width: 100%; background: var(--ink); transform-origin: left; transform: scaleX(0); }
 #result { background: rgba(5,3,3,.66); }
 #result .row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
@@ -61,3 +63,18 @@ button.main:disabled { opacity: .5; cursor: default; }
 .film #hud, .film #mute { opacity: 0; }
 #hud, #mute { transition: opacity .6s; }
 .film #caption { bottom: calc(9vh + 14px); }
+
+/* Alegerea dificultății: la ușă pornește direct, după ce pierzi doar se selectează. */
+.levels { display: flex; gap: 10px; justify-content: center; width: 100%; max-width: 460px; }
+.levels button { flex: 1 1 0; min-width: 0; min-height: 84px; padding: 10px 6px; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1.25; }
+.levels b { font-weight: 500; font-size: 18px; }
+.levels small { font-size: 14px; opacity: .78; }
+.levels i { display: flex; gap: 3px; height: 6px; margin-bottom: 5px; }
+.levels i::before, .levels i::after, .levels i u { content: ""; width: 16px; height: 5px; border-radius: 3px; background: currentColor; }
+.levels [data-level="0"] i u, .levels [data-level="0"] i::after, .levels [data-level="1"] i::after { opacity: .25; }
+.levels button[aria-pressed="true"] { background: var(--glow); border-color: var(--glow); color: var(--glow-ink); }
+.levels button[aria-pressed="true"] small { opacity: .9; }
+#choice p, #retry p { margin: 0; width: 100%; text-align: center; text-shadow: 0 1px 6px #000; }
+#result #retry { width: 100%; max-width: 460px; margin-top: 10px; display: grid; gap: 10px; justify-items: center; }
+#result #retry button { margin: 0; } #result #retry p { max-width: none; }
+#flash { display: grid; place-items: center; color: var(--glow-ink); font-size: 22px; }

@@ -29,6 +29,8 @@
 </section>
 
 <div id="choice" hidden>
+  <p id="ask">Cât de greu să fie?</p>
+  <div id="doorLevels" class="levels"></div>
   <button id="enter" class="main">Intră</button>
   <button id="skip">Mergi mai departe</button>
 </div>
@@ -43,15 +45,16 @@
 <button id="mute" aria-pressed="false" hidden>Sunet pornit</button>
 
 <div id="hud" hidden>
-  <div id="lives" role="img" aria-label="3 vieți"><i></i><i></i><i></i></div>
+  <div id="lives" role="img" aria-label="3 vieți"></div>
   <div id="track" role="progressbar" aria-label="Drum parcurs" aria-valuemin="0" aria-valuemax="100"><b></b></div>
 </div>
 
-<div id="flash"></div>
+<div id="flash"><span id="loading" hidden></span></div>
 
 <section id="result" class="screen" hidden>
   <h2 id="resultTitle"></h2>
   <p id="resultText"></p>
+  <div id="retry"><p id="retryAsk">Alege dificultatea</p><div id="resultLevels" class="levels"></div></div>
   <div class="row"><button id="again" class="main">Încearcă din nou</button><button id="leave">Înapoi pe coridor</button></div>
 </section>
 
