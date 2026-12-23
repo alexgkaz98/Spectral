@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { createWorld, HALF, END } from './world.js';
 import { createChild } from './child.js';
 import { createAudio } from './audio.js';
-import { drawPlanet } from './planets.js';
 import { createRunner, LEVELS } from './runner.js';
 
 const $ = id => document.getElementById(id);
@@ -21,7 +20,7 @@ const camera = new THREE.PerspectiveCamera(58, 1, .05, 80);
 const world = createWorld(scene), child = createChild(), audio = createAudio();
 scene.add(child.root);
 
-// Stări: title -> walk <-> focus -> enter -> planet (în construcție) sau run <-> result -> focus
+// Stări: title -> walk <-> focus -> enter -> run <-> result -> focus
 const game = { state: 'title', x: 0, z: FIRST_Z, facing: 0, door: null, passed: null, auto: false, timer: 0 };
 const held = { forward: false, back: false };
 const camPos = new THREE.Vector3(0, 1.5, FIRST_Z + 2.6), camLook = new THREE.Vector3(0, 1.2, FIRST_Z - 5);
@@ -34,10 +33,10 @@ function caption(text, seconds = 4) {
 }
 function setState(s) {
   game.state = s; document.body.classList.toggle('running', ['run', 'result', 'pause'].includes(s)); if (s !== 'run') document.body.classList.remove('film');
-  if (s === 'focus') { const play = !!game.door.playable; $('enter').hidden = play; $('ask').hidden = $('doorLevels').hidden = !play; if (play) showLevels('doorLevels'); }
+  if (s === 'focus') { const play = !!game.door.playable; $('ask').hidden = $('doorLevels').hidden = !play; if (play) showLevels('doorLevels'); }
   $('choice').hidden = s !== 'focus'; $('pad').hidden = !touch || s !== 'walk'; $('mute').hidden = s === 'title';
-  $('planet').hidden = s !== 'planet'; $('result').hidden = s !== 'result' && s !== 'pause'; $('hud').hidden = s !== 'run';
-  audio.intensity(['planet', 'enter', 'run', 'result', 'pause'].includes(s) ? 2 : s === 'focus' ? 1 : 0);
+  $('result').hidden = s !== 'result' && s !== 'pause'; $('hud').hidden = s !== 'run';
+  audio.intensity(['enter', 'run', 'result', 'pause'].includes(s) ? 2 : s === 'focus' ? 1 : 0);
 }
 function release() { held.forward = held.back = false; }
 
@@ -57,13 +56,8 @@ function leaveDoor() {
   game.passed = game.door; game.door = null; setState('walk');
 }
 function enterDoor() {
-  if (game.state !== 'focus') return;
+  if (game.state !== 'focus' || !game.door.playable) return; // ușile încuiate nu se deschid
   document.activeElement?.blur(); game.timer = 0; game.wait = 0; setState('enter'); audio.whoosh();
-}
-function showPlanet() {
-  const d = game.door, c = $('planetArt').getContext('2d');
-  c.clearRect(0, 0, 640, 640); drawPlanet(c, d, 320, 320, d.ring ? 160 : 230);
-  $('planetName').textContent = d.name; $('planetText').textContent = d.text; setState('planet'); $('return').focus();
 }
 
 // --- nivelul de alergare ---
@@ -126,7 +120,7 @@ addEventListener('pointercancel', () => { swipe = null; });
 $('again').addEventListener('click', again);
 
 function returnToCorridor() {
-  if (!['planet', 'result', 'pause'].includes(game.state)) return;
+  if (!['result', 'pause'].includes(game.state)) return;
   audio.run(null);
   document.activeElement?.blur(); game.x = 0; setState('focus');
 }
@@ -158,9 +152,8 @@ for (const [id, dir] of [['walk', 'forward'], ['back', 'back']]) {
 }
 addEventListener('contextmenu', e => e.preventDefault());
 $('start').addEventListener('click', start);
-$('enter').addEventListener('click', enterDoor);
 $('skip').addEventListener('click', () => { $('skip').blur(); leaveDoor(); game.auto = true; });
-$('return').addEventListener('click', returnToCorridor); $('leave').addEventListener('click', returnToCorridor);
+$('leave').addEventListener('click', returnToCorridor);
 $('mute').addEventListener('click', () => {
   const m = $('mute').getAttribute('aria-pressed') !== 'true';
   $('mute').setAttribute('aria-pressed', m); $('mute').textContent = m ? 'Sunet oprit' : 'Sunet pornit';
@@ -196,8 +189,7 @@ function step(dt) {
     if (game.timer > .7) game.x += d.side * SPEED * .8 * dt;
     $('flash').style.opacity = THREE.MathUtils.smoothstep(game.timer, 1.2, 2);
     if (game.timer > 2.1) {
-      if (!d.playable) showPlanet();
-      else if (++game.wait > 3) startRun(); // ecranul e acoperit de lumină cât se construiește planeta
+      if (++game.wait > 3) startRun(); // ecranul e acoperit de lumină cât se construiește planeta
       else { $('loading').textContent = `Se pregătește ${d.name}…`; $('loading').hidden = false; }
     }
   }
@@ -253,7 +245,7 @@ renderer.setAnimationLoop(now => {
   const raw = Math.min(.05, (now - last) / 1000); last = now; watchSpeed(raw);
   // Netezim micile variații dintre cadre, ca mișcarea să fie uniformă.
   smoothDt = raw > .04 ? raw : smoothDt + (raw - smoothDt) * .25;
-  step(smoothDt); if (game.state !== 'planet') draw();
+  step(smoothDt); draw();
 });
 $('start').disabled = false; $('start').textContent = 'Începe';
 

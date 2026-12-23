@@ -38,8 +38,6 @@ button.main:disabled { opacity: .5; cursor: default; }
 #walk { font-weight: 500; }
 #mute { position: fixed; top: 16px; right: 16px; font-size: 15px; min-height: 44px; padding: 4px 16px; }
 #flash { position: fixed; inset: 0; background: var(--glow); opacity: 0; pointer-events: none; }
-#planet { background: radial-gradient(circle at 50% 34%, color-mix(in srgb, var(--glow) 26%, #030303), #030303 68%); }
-#planetArt { width: min(52vh, 74vw); height: auto; }
 
 .touch { display: none; }
 @media (hover: none) and (pointer: coarse) { #caption { bottom: 116px; } .touch { display: block; } .keys { display: none; } }

@@ -2,18 +2,14 @@
 export const PLANETS = [
   { id: 'marte', name: 'Marte', color: '#ff4a1c', side: -1, z: -6,
     bands: ['#5b1c0e', '#b5431f', '#d9683a', '#a63a1b', '#c9582e', '#6d2412'], rough: 1, playable: true,
-    icon: `<svg viewBox="0 0 32 32"><path fill="#ff6a1a" d="M31 1 18 7l3-6-10 9C5 14 2 18 3 23.5c1 5 6 7.5 11 6.5 5-1 9-5 10-10l7-10-6 3.5Z"/><path fill="#ffd257" d="M26 6.5 16 13c-6 2-9 5-8 9s5 6 9 5 7-5 7-9Z"/><circle cx="12.5" cy="20.5" r="7.8" fill="#7a4a3c"/><circle cx="9.8" cy="18.3" r="2.2" fill="#4b2a23"/><circle cx="15.3" cy="22.8" r="1.9" fill="#4b2a23"/><circle cx="14.8" cy="16.5" r="1.1" fill="#4b2a23"/></svg>`,
-    text: 'Furtuni de praf și stânci care se prăbușesc.' },
+    icon: `<svg viewBox="0 0 32 32"><path fill="#ff6a1a" d="M31 1 18 7l3-6-10 9C5 14 2 18 3 23.5c1 5 6 7.5 11 6.5 5-1 9-5 10-10l7-10-6 3.5Z"/><path fill="#ffd257" d="M26 6.5 16 13c-6 2-9 5-8 9s5 6 9 5 7-5 7-9Z"/><circle cx="12.5" cy="20.5" r="7.8" fill="#7a4a3c"/><circle cx="9.8" cy="18.3" r="2.2" fill="#4b2a23"/><circle cx="15.3" cy="22.8" r="1.9" fill="#4b2a23"/><circle cx="14.8" cy="16.5" r="1.1" fill="#4b2a23"/></svg>` },
   { id: 'saturn', name: 'Saturn', color: '#ffb52e', side: 1, z: -12.5,
     bands: ['#8d6a35', '#d9b46c', '#f0d79c', '#c79a52', '#e6c581', '#9c7539'], ring: true, playable: true,
-    icon: `<svg viewBox="0 0 32 32"><g transform="rotate(-22 16 16)" fill="none"><path d="M2 16a14 4.5 0 0 1 28 0" stroke="#cfe8ff" stroke-width="2.6"/><circle cx="16" cy="16" r="8.5" fill="#ffc861"/><path d="M8.5 13h15M7.8 18h16.4" stroke="#d9923a" stroke-width="1.8"/><path d="M2 16a14 4.5 0 0 0 28 0" stroke="#cfe8ff" stroke-width="2.6"/></g></svg>`,
-    text: 'Inele de gheață care se sparg în jurul tău.' },
+    icon: `<svg viewBox="0 0 32 32"><g transform="rotate(-22 16 16)" fill="none"><path d="M2 16a14 4.5 0 0 1 28 0" stroke="#cfe8ff" stroke-width="2.6"/><circle cx="16" cy="16" r="8.5" fill="#ffc861"/><path d="M8.5 13h15M7.8 18h16.4" stroke="#d9923a" stroke-width="1.8"/><path d="M2 16a14 4.5 0 0 0 28 0" stroke="#cfe8ff" stroke-width="2.6"/></g></svg>` },
   { id: 'uranus', name: 'Uranus', color: '#3df0dc', side: -1, z: -19,
-    bands: ['#4fa9b0', '#86dcdc', '#a9f0ea', '#8fe3e0', '#6cc7cb', '#468f9b'],
-    text: 'Cristale de gheață și un vânt care nu se oprește.' },
+    bands: ['#4fa9b0', '#86dcdc', '#a9f0ea', '#8fe3e0', '#6cc7cb', '#468f9b'] },
   { id: 'neptun', name: 'Neptun', color: '#2a4dff', ink: '#ffffff', side: 1, z: -25.5,
-    bands: ['#122a86', '#2a55d8', '#3f78f2', '#234bc4', '#4c8bff', '#142c8c'], rough: .35,
-    text: 'Fulgere și furtuni în adâncul albastru.' },
+    bands: ['#122a86', '#2a55d8', '#3f78f2', '#234bc4', '#4c8bff', '#142c8c'], rough: .35 },
 ];
 
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));

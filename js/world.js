@@ -98,6 +98,14 @@ const haloTexture = () => texture(canvas(512, 512, (g, w, h) => {
   }
 }));
 
+// Lacătul desenat peste planeta unei uși încuiate.
+function padlock(c, x, y) {
+  c.fillStyle = 'rgba(0,0,0,.5)'; c.beginPath(); c.arc(x, y, 182, 0, 7); c.fill();
+  c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 20; c.beginPath(); c.arc(x, y - 28, 44, Math.PI, 0); c.lineTo(x + 44, y + 6); c.moveTo(x - 44, y - 28); c.lineTo(x - 44, y + 6); c.stroke();
+  c.beginPath(); c.roundRect(x - 72, y, 144, 108, 16); c.fill();
+  c.fillStyle = '#16181c'; c.beginPath(); c.arc(x, y + 44, 14, 0, 7); c.fill(); c.fillRect(x - 6, y + 48, 12, 32);
+}
+
 function buildDoor(p, halo) {
   const color = new THREE.Color(p.color);
   const g = new THREE.Group();
@@ -119,10 +127,12 @@ function buildDoor(p, halo) {
   // Numele și planeta, invizibile până când copilul ajunge în dreptul ușii.
   const label = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_W, DOOR_W),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, map: texture(canvas(1024, 1024, c => {
-      drawPlanet(c, p, 512, 330, p.ring ? 165 : 200);
+      const locked = !p.playable, y = locked ? 670 : 800; drawPlanet(c, p, 512, locked ? 270 : 330, p.ring ? 165 : locked ? 180 : 200);
+      if (locked) padlock(c, 512, 270);
       c.textAlign = 'center'; c.fillStyle = '#fff'; c.shadowColor = p.color; c.shadowBlur = 50;
       c.font = '400 210px Jost, "Century Gothic", sans-serif';
-      for (let i = 0; i < 2; i++) c.fillText(p.name, 512, 800, 960);
+      for (let i = 0; i < 2; i++) c.fillText(p.name, 512, y, 960);
+      if (locked) { c.font = '400 104px Jost, "Century Gothic", sans-serif'; c.fillText('În curând', 512, 820); }
     })) }));
   label.position.set(DOOR_W / 2, 1.63, .03); hinge.add(label);
 
